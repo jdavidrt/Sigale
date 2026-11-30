@@ -78,7 +78,7 @@ function AppContent() {
         <EventProvider>
           <TicketProvider>
             <DialogProvider>
-              <Suspense fallback={<div className="route-fallback">Loading…</div>}>
+              <Suspense fallback={<div className="route-fallback">Cargando…</div>}>
                 <Routes>
                   {/* The site's home is Festival Astromelias 2's landing;
                       the public grid of every published event lives at

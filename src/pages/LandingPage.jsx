@@ -261,7 +261,9 @@ export function LandingPage() {
             <div className="lbody-col lbody-col--tickets">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {/* Promo first: it's the headline offer when an event has one. */}
-                {promo && (
+                {/* Online-only: walk-ins can't sell the promo, so it's hidden
+                    when online sales are closed (box office only). */}
+                {promo && salesOpenForBuyer && (
                   <div className="tile orange stub" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div className="chip" style={{ background: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff', marginBottom: 8 }}>{t('promoTag')}</div>
@@ -271,18 +273,16 @@ export function LandingPage() {
                       </div>
                       <div style={{ fontSize: 16, fontWeight: 700, color: '#fff', marginTop: 6 }}>{t('promoPerPack').replace('{n}', promo.packSize)}</div>
                     </div>
-                    {salesOpenForBuyer && (
-                      <div style={{ textAlign: 'center' }}>
-                        {promoPacks > 0 ? (
-                          <>
-                            <div className="serif" style={{ fontSize: 36, color: '#fff' }}>{promoPacks}</div>
-                            <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.8)' }}>{promoPacks === 1 ? t('promoPackUnit') : t('promoPacksUnit')}</div>
-                          </>
-                        ) : (
-                          <div className="serif" style={{ fontSize: 22, color: '#fff' }}>{t('promoSoldOut')}</div>
-                        )}
-                      </div>
-                    )}
+                    <div style={{ textAlign: 'center' }}>
+                      {promoPacks > 0 ? (
+                        <>
+                          <div className="serif" style={{ fontSize: 36, color: '#fff' }}>{promoPacks}</div>
+                          <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.8)' }}>{promoPacks === 1 ? t('promoPackUnit') : t('promoPacksUnit')}</div>
+                        </>
+                      ) : (
+                        <div className="serif" style={{ fontSize: 22, color: '#fff' }}>{t('promoSoldOut')}</div>
+                      )}
+                    </div>
                   </div>
                 )}
                 {isRock ? (

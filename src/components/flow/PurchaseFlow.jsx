@@ -133,8 +133,10 @@ export function PurchaseFlow() {
 
   const isPromo = ticketKind === 'promo';
   const maxUnits = isPromo ? maxPromoUnits : ticketKind === 'stage' ? maxStageUnits : 0;
-  // Clamped so a selection that lost availability on a refetch reads as max.
-  const unitCount = Math.min(units, maxUnits);
+  // Clamped to live availability while choosing; frozen once the order is
+  // reserved, so a later refetch (which counts this order as taken) can never
+  // shrink the reserved order's quantity or total on steps 3–6.
+  const unitCount = orderId ? units : Math.min(units, maxUnits);
   const qty = isPromo ? unitCount * packSize : unitCount; // seats = ticket rows
   const selected = isPromo ? promo : stage;
   const total = (Number(selected?.price) || 0) * qty;

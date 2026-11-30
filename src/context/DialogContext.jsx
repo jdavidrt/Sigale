@@ -97,14 +97,14 @@ export const DialogProvider = ({ children }) => {
                 className={`${btn.btn} ${btn.secondary} ${btn.md}`}
                 onClick={() => resolveConfirm(false)}
               >
-                {modal.props.cancelLabel ?? "Cancel"}
+                {modal.props.cancelLabel ?? "Cancelar"}
               </button>
               <button
                 type="button"
                 className={`${btn.btn} ${modal.props.danger ? btn.danger : btn.primary} ${btn.md}`}
                 onClick={() => resolveConfirm(true)}
               >
-                {modal.props.confirmLabel ?? "Confirm"}
+                {modal.props.confirmLabel ?? "Confirmar"}
               </button>
             </div>
           </div>

@@ -32,19 +32,36 @@ tickets rows: pending_payment       status → confirmed                 isUsed 
 reject → rejected, cupo freed
 ```
 
-- **Wizard** (`PurchaseFlow`, 6 steps): quantity (+ preferred artist when the
-  event has a line-up) → order summary → holders + delivery contact →
+- **Wizard** (`PurchaseFlow`, 6 steps): ticket type + quantity (+ preferred
+  artist when the event has a line-up) → order summary → holders + delivery contact →
   payment QR and Bre-B key (back is locked from here) → WhatsApp screenshot
   hand-off → terminal success screen. There is no public status page; the
   20-minute countdown is cosmetic, the real hold is 24 h.
+- **Step 1**: one stepper per ticket type: the event's promo (if any, shown
+  first) and the active stage. Both start at 0. **One type per order**:
+  pressing + on the other type opens a `useDialog().confirm` dialog, and
+  confirming switches to that type × 1 and clears the selection. Step 2 asks
+  for a name + ID for every seat (promo: "Pack N · Persona M").
 - **Gate**: the wizard opens only when `salesOpen || isDemo`, and blocks with
-  "Ninguna etapa está activa" when `resolveActiveStage(event)` is `null`.
-  The server additionally refuses demo, archived and `salesOpen = 0` events.
+  "Ninguna etapa está activa" when there is no active stage **and** no promo
+  pack left. The server additionally refuses demo, archived and
+  `salesOpen = 0` events.
+- **Promo** (`event.promo`, a `ticket_stages` row with `kind = 'promo'`; today
+  only "Promo 2×50k" on `astromelias2`): packs of `packSize` people,
+  1…`maxPacksPerOrder` packs per order, sold alongside whichever stage is
+  active (or with none). It's outside the stage chain, there are no organizer
+  settings, and it's set up by migration. One row per seat at the per-seat
+  price, so confirm, reject, delivery, stats and the door list need no special
+  cases. See `DB_SCHEMA.md`.
+- **Landing**: the promo card (if any) goes first, then the stage tiles,
+  then a single "Comprar boletos" button. The type is picked in the wizard.
+  The promo card is hidden when online sales are closed, because the box
+  office can't sell it.
 - **Demo** (`/demo`): read-only server-side. The wizard is simulated
   client-side (1 ticket max) and hands off to seeded order #165.
 - **Walk-ins** (`/sell-tickets`): one seat per submit through
   `POST /api/admin/sales`, confirmed immediately, only from the `active`
-  stage.
+  stage, never the promo.
 
 ## Routes
 
@@ -64,7 +81,7 @@ to `/`.
 | `/tickets` | cards / table, status filter, edit holders, move stage, QR share, CSV, event-scoped delete-all | organizer |
 | `/dashboard` | sales + check-in stats (confirmed rows only) | organizer |
 | `/guest-passes` | artist / crew / courtesy roster, grouped by band, paste-to-bulk-add | organizer |
-| `/lista-puerta` | printable door list: confirmed holders + guest passes | organizer |
+| `/lista-puerta` | printable door list: confirmed holders (alphabetical; each promo order kept together) + guest passes | organizer |
 | `/edit` | `CreateEvent` in edit mode (slug locked on the demo and for `event_admin`) | organizer |
 | `/create-event` | `CreateEvent` in create mode | super_admin |
 | `/events-admin` | every event, show archived, archive / unarchive | super_admin |
@@ -84,14 +101,14 @@ src/
   context/       EventContext   public: loadEventBySlug · organizer: organizerEvents, selectedEventId, selectEvent,
                                 refreshOrganizerEvents, createEvent/updateEvent/refreshEvent
                  TicketContext  organizer ticket cache: refreshFromServer(status, eventId), getStats(event), addTicketsFromCSV
-                 LanguageContext (t, ES/EN) · DialogContext (confirm, notify, openCustom)
+                 LanguageContext (t, ES/EN; always starts in es, no browser-locale detection) · DialogContext (confirm, notify, openCustom)
   components/    flow/ (FlowShell, PurchaseFlow) · Event/CreateEvent · Tickets/ · GuestPasses/ · Dashboard/
                  Scanner/DoorScanner · Layout/ (AdminLayout, OrganizerTopbar, EventBadge, OrganizerMenu)
                  ui/ (Screen, StarField, Ic, Modal, Toast, StatCell, EmptyStateCard, FieldLabel) · Common/ · ErrorBoundary/
   hooks/         useEventSkin (per-event skin class) · useLocalStorageValue · useLocalStorage · usePageVisibility
   pages/         one lazy page per route
   styles/        tokens.css → global.css → utilities.css → astromelias.css → skins/*.skin.css
-  utils/         timeFormat · slug · stages (resolveActiveStage, stageCupos) · qrGenerator · qrCopy · svgTicketTemplate
+  utils/         timeFormat · slug · stages (resolveActiveStage, stageCupos, promoPacksLeft) · qrGenerator · qrCopy · svgTicketTemplate
                  guestPassImage · csvUtils · ticketPasteParser · hashGenerator · storage · translations
 ```
 
@@ -128,11 +145,11 @@ Scoped handlers call `assertOwnsEvent` (403) and mutating ones
 | GET | `/api/health` | liveness, no DB |
 | GET | `/api/events` | published, non-archived list rows |
 | GET | `/api/events/all[?includeArchived=1]` | organizer, role-scoped; the only payload with `scanKeyword` |
-| GET | `/api/events/by-slug/:slug` · `/api/events/:id` | event + stages (`cuposRestantes`) + `activeStage` |
+| GET | `/api/events/by-slug/:slug` · `/api/events/:id` | event + stages (`cuposRestantes`) + `activeStage` + `promo` (or `null`; never inside `stages`) |
 | POST | `/api/events` | super_admin; never accepts `isDemo` |
 | PUT | `/api/events/:id` | owner; omitted `isPublished` / `salesOpen` keep stored values; `scanKeyword` omit = keep, `''` = clear, else 6–80 chars; slug + `isPublished` ignored for `event_admin` and on the demo |
 | PATCH | `/api/events/:id/archive` | super_admin `{ isArchived }`; not the demo |
-| POST | `/api/purchases` | public reserve (max 6 seats); 409 demo / archived / sales closed; 400 without `preferredArtist` when the event has a line-up |
+| POST | `/api/purchases` | public reserve: stage 1–6 seats, promo whole packs (1…`maxPacksPerOrder`); 409 demo / archived / sales closed / stage of another event; 400 without `preferredArtist` when the event has a line-up |
 | POST | `/api/purchases/:orderId/submitted` | public; `{ deliveryMethod, deliveryContact, holders }` |
 | POST | `/api/login` | rate-limited (10/min); returns `role` |
 | GET | `/api/admin/purchases?eventId=&status=&orderId=` | one row per order with `holders[]` |
@@ -140,7 +157,7 @@ Scoped handlers call `assertOwnsEvent` (403) and mutating ones
 | DELETE | `/api/admin/purchases?eventId=` | super_admin delete-all; bumps `order_counter` first |
 | POST | `/api/admin/sales` | walk-in `{ eventId, stageId, quantity, holders[], preferredArtist }` |
 | GET | `/api/admin/tickets?eventId=&status=` | `status` defaults to `confirmed`; `all` or a comma list for more |
-| PATCH | `/api/admin/tickets/:id` · `/:id/stage` | edit holder fields / move stage (rebalances counters) |
+| PATCH | `/api/admin/tickets/:id` · `/:id/stage` | edit holder fields / move stage (rebalances counters; 409 into or out of the promo) |
 | DELETE | `/api/admin/tickets/:id` | confirmed rows only |
 | GET/POST/PATCH/DELETE | `/api/admin/guest-passes[?eventId=]`, `/bulk`, `/:id` | owner-scoped |
 | GET/POST/PATCH/PUT | `/api/admin/organizers`, `/:id`, `/:id/events` | super_admin; refuses self-demotion and zero active super_admins |

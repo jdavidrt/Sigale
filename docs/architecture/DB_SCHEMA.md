@@ -182,7 +182,7 @@ server listens, tracked in `schema_migrations`. The DDL is idempotent
 | `014_promote_david_superadmin` | data only: the first account → `super_admin` |
 | `015_promo_ticket_type` | `ticket_stages.kind`, `packSize`, `maxPacksPerOrder`; `activeFlag` ignores promo rows; seeds "Promo 2×50k" for `astromelias2` |
 
-All up to `014` are applied in production; `015` applies on the next API deploy. `009` is unused. **A fresh, empty database does
+All are applied in production (`015` on 2026-11-30). `009` is unused. **A fresh, empty database does
 not bootstrap**: `001` creates the pre-merge tables and nothing renames them,
 so a new environment needs a `009_*` migration that creates the merged
 `tickets` table under its final name. Production also keeps
