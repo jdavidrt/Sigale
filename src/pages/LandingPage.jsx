@@ -165,8 +165,8 @@ export function LandingPage() {
   // locally) regardless of its own salesOpen value.
   const salesOpenForBuyer = event.salesOpen || event.isDemo;
 
-  // ?tipo preselects that ticket type in the wizard (one type per order).
-  const goBuy = (tipo) => navigate(`/${event.slug}/compra?tipo=${tipo}`);
+  // The buyer picks Etapa or Promo inside the wizard (one type per order).
+  const goBuy = () => navigate(`/${event.slug}/compra`);
 
   const dateLabel = event.date
     ? `${parseLocalDate(event.date)?.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' })} \xB7 ${formatTo12Hour(event.entranceTime || '00:00')}`
@@ -260,6 +260,31 @@ export function LandingPage() {
 
             <div className="lbody-col lbody-col--tickets">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {/* Promo first: it's the headline offer when an event has one. */}
+                {promo && (
+                  <div className="tile orange stub" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div className="chip" style={{ background: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff', marginBottom: 8 }}>{t('promoTag')}</div>
+                      <div className="label" style={{ color: 'rgba(255,255,255,0.85)', whiteSpace: 'nowrap' }}>{promo.name}</div>
+                      <div className="serif" style={{ fontSize: 38, color: '#fff', lineHeight: 1, marginTop: 3 }}>
+                        {formatCurrency(promo.price * promo.packSize)} <span style={{ fontSize: 14 }}>{t('promoPerPackPrice')}</span>
+                      </div>
+                      <div style={{ fontSize: 16, fontWeight: 700, color: '#fff', marginTop: 6 }}>{t('promoPerPack').replace('{n}', promo.packSize)}</div>
+                    </div>
+                    {salesOpenForBuyer && (
+                      <div style={{ textAlign: 'center' }}>
+                        {promoPacks > 0 ? (
+                          <>
+                            <div className="serif" style={{ fontSize: 36, color: '#fff' }}>{promoPacks}</div>
+                            <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.8)' }}>{promoPacks === 1 ? t('promoPackUnit') : t('promoPacksUnit')}</div>
+                          </>
+                        ) : (
+                          <div className="serif" style={{ fontSize: 22, color: '#fff' }}>{t('promoSoldOut')}</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {isRock ? (
                   <RockStageBlock event={event} active={active} salesOpenForBuyer={salesOpenForBuyer} />
                 ) : (
@@ -295,36 +320,9 @@ export function LandingPage() {
                     )}
                   </>
                 )}
-                {promo && (
-                  <div className="tile orange stub" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div className="chip" style={{ background: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff', marginBottom: 8 }}>{t('promoTag')}</div>
-                      <div className="label" style={{ color: 'rgba(255,255,255,0.85)', whiteSpace: 'nowrap' }}>{promo.name}</div>
-                      <div className="serif" style={{ fontSize: 38, color: '#fff', lineHeight: 1, marginTop: 3 }}>
-                        {formatCurrency(promo.price * promo.packSize)} <span style={{ fontSize: 14 }}>{t('promoPerPackPrice')}</span>
-                      </div>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: '#fff', marginTop: 6 }}>{t('promoPerPack').replace('{n}', promo.packSize)}</div>
-                    </div>
-                    {salesOpenForBuyer && (
-                      <div style={{ textAlign: 'center' }}>
-                        {promoPacks > 0 ? (
-                          <>
-                            <div className="serif" style={{ fontSize: 36, color: '#fff' }}>{promoPacks}</div>
-                            <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.8)' }}>{promoPacks === 1 ? t('promoPackUnit') : t('promoPacksUnit')}</div>
-                          </>
-                        ) : (
-                          <div className="serif" style={{ fontSize: 22, color: '#fff' }}>{t('promoSoldOut')}</div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {salesOpenForBuyer && promoPacks > 0 && (
-                  <button className="btn btn-buy" onClick={() => goBuy('promo')}><Ic n="ticket" s={20} /> {t('promoBuy')}</button>
-                )}
                 {salesOpenForBuyer ? (
-                  active ? (
-                    <button className="btn btn-buy" onClick={() => goBuy('etapa')}><Ic n="ticket" s={20} /> Comprar boleta</button>
+                  active || promoPacks > 0 ? (
+                    <button className="btn btn-buy" onClick={goBuy}><Ic n="ticket" s={20} /> Comprar boletos</button>
                   ) : isSoldOut ? (
                     <button className="btn btn-buy" disabled style={{ opacity: 0.55, cursor: 'not-allowed' }}><Ic n="x" s={20} /> ¡Agotado!</button>
                   ) : null

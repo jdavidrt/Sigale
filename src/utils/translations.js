@@ -330,7 +330,6 @@ export const translations = {
     promoMaxPerOrder: "Máx. {n} packs por compra",
     promoPersonLabel: "Pack {p} · Persona {n}",
     promoPeopleCount: "{n} personas",
-    promoBuy: "Comprar promo",
     stagePeopleLabel: "Personas",
     ticketTypeSwitchTitle: "Cambiar tipo de entrada",
     ticketTypeSwitchMessage: "Solo puedes comprar un tipo de entrada por compra. ¿Cambiar a {name}? Se borrará tu selección actual.",
@@ -667,7 +666,6 @@ export const translations = {
     promoMaxPerOrder: "Max. {n} packs per order",
     promoPersonLabel: "Pack {p} · Person {n}",
     promoPeopleCount: "{n} people",
-    promoBuy: "Buy promo",
     stagePeopleLabel: "People",
     ticketTypeSwitchTitle: "Change ticket type",
     ticketTypeSwitchMessage: "You can only buy one ticket type per order. Switch to {name}? Your current selection will be cleared.",
@@ -676,11 +674,3 @@ export const translations = {
   }
 };
 
-// Detect browser language
-export const detectBrowserLanguage = () => {
-  const browserLang = navigator.language || navigator.userLanguage;
-  // Extract the language code (e.g., 'es-ES' -> 'es', 'en-US' -> 'en')
-  const langCode = browserLang.split('-')[0].toLowerCase();
-  // Default to Spanish if language is Spanish, otherwise English
-  return langCode === 'es' ? 'es' : 'en';
-};

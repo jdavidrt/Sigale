@@ -15,7 +15,7 @@
  * rewind to change quantity or holder data.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useEvent } from '../../context/EventContext';
 import { useEventSkin, getSkinStarDecor } from '../../hooks/useEventSkin';
 import { useDialog } from '../../context/DialogContext';
@@ -66,9 +66,6 @@ export function PurchaseFlow() {
   const { slug } = useParams();
   const { event: ctxEvent, eventLoading, loadEventBySlug } = useEvent();
   const { openCustom, confirm } = useDialog();
-  // ?tipo=etapa|promo (landing CTAs) preselects one unit of that type.
-  const [searchParams] = useSearchParams();
-  const tipoParam = searchParams.get('tipo');
   const { t } = useLanguage();
 
   // Per-event skin (e.g. ROCK EN VIVO's gold/marble look), keyed on the
@@ -84,10 +81,10 @@ export function PurchaseFlow() {
   // All hooks first — they must run on every render in the same order.
   const [step, setStep] = useState(1);
   // One ticket type per order: 'stage' (the active etapa) or 'promo'.
-  // `units` = people for a stage, packs for the promo. Starts at 0 unless a
-  // landing CTA preselected a type.
-  const [ticketKind, setTicketKind] = useState(() => (tipoParam === 'promo' ? 'promo' : tipoParam === 'etapa' ? 'stage' : null));
-  const [units, setUnits] = useState(() => (tipoParam === 'promo' || tipoParam === 'etapa' ? 1 : 0));
+  // `units` = people for a stage, packs for the promo. Both start at 0 — the
+  // buyer picks the type here.
+  const [ticketKind, setTicketKind] = useState(null);
+  const [units, setUnits] = useState(0);
   // Sparse holder data, indexed by seat; holderRows (below) sizes it to qty.
   const [holders, setHolders] = useState([]);
   // Buyer's chosen act (tickets.preferredArtist) — required whenever the
@@ -136,7 +133,7 @@ export function PurchaseFlow() {
 
   const isPromo = ticketKind === 'promo';
   const maxUnits = isPromo ? maxPromoUnits : ticketKind === 'stage' ? maxStageUnits : 0;
-  // Clamped so a deep link to a type that is unavailable reads as 0.
+  // Clamped so a selection that lost availability on a refetch reads as max.
   const unitCount = Math.min(units, maxUnits);
   const qty = isPromo ? unitCount * packSize : unitCount; // seats = ticket rows
   const selected = isPromo ? promo : stage;
@@ -363,33 +360,9 @@ export function PurchaseFlow() {
     return (
       <FlowShell {...starDecor} step={1} kicker="Selección" title="Elige tu boleta" onNext={next} onBack={back}
         cta="Continuar" ctaIcon={<Ic n="chevR" s={20} />} ctaDisabled={qty === 0 || (artistRequired && !preferredArtist)}>
-        {hasRealStage && (
-          <>
-            <div className="tile purple" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <div className="chip" style={{ background: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff', marginBottom: 8 }}>Etapa activa</div>
-                <div className="label" style={{ color: 'rgba(255,255,255,0.8)', whiteSpace: 'nowrap' }}>{stage?.name || 'Etapa'}</div>
-                <div className="serif" style={{ fontSize: 32, color: 'var(--yellow)', lineHeight: 1, marginTop: 3 }}>{formatCurrency(stage?.price || 0)}</div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--yellow)', letterSpacing: '0.5px', marginTop: 6 }}>✦ Toda entrada incluye pola</div>
-              </div>
-              <div style={{ textAlign: 'center' }}>
-                <div className="serif" style={{ fontSize: 30, color: '#fff' }}>{cupos}</div>
-                <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.75)' }}>{cupos === 1 ? 'cupo' : 'cupos'}</div>
-              </div>
-            </div>
-            <UnitStepper
-              label={t('stagePeopleLabel')}
-              hint={`Máx. ${maxStageUnits} por persona`}
-              value={ticketKind === 'stage' ? unitCount : 0}
-              max={maxStageUnits}
-              onChange={(n) => changeUnits('stage', n)}
-            />
-          </>
-        )}
-
         {promo && (
           <>
-            <div className="tile orange" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: hasRealStage ? 18 : 0 }}>
+            <div className="tile orange" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div className="chip" style={{ background: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff', marginBottom: 8 }}>{t('promoTag')}</div>
                 <div className="label" style={{ color: 'rgba(255,255,255,0.85)', whiteSpace: 'nowrap' }}>{promo.name}</div>
@@ -418,6 +391,30 @@ export function PurchaseFlow() {
                 onChange={(n) => changeUnits('promo', n)}
               />
             )}
+          </>
+        )}
+
+        {hasRealStage && (
+          <>
+            <div className="tile purple" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: promo ? 18 : 0 }}>
+              <div>
+                <div className="chip" style={{ background: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff', marginBottom: 8 }}>Etapa activa</div>
+                <div className="label" style={{ color: 'rgba(255,255,255,0.8)', whiteSpace: 'nowrap' }}>{stage?.name || 'Etapa'}</div>
+                <div className="serif" style={{ fontSize: 32, color: 'var(--yellow)', lineHeight: 1, marginTop: 3 }}>{formatCurrency(stage?.price || 0)}</div>
+                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--yellow)', letterSpacing: '0.5px', marginTop: 6 }}>✦ Toda entrada incluye pola</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div className="serif" style={{ fontSize: 30, color: '#fff' }}>{cupos}</div>
+                <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.75)' }}>{cupos === 1 ? 'cupo' : 'cupos'}</div>
+              </div>
+            </div>
+            <UnitStepper
+              label={t('stagePeopleLabel')}
+              hint={`Máx. ${maxStageUnits} por persona`}
+              value={ticketKind === 'stage' ? unitCount : 0}
+              max={maxStageUnits}
+              onChange={(n) => changeUnits('stage', n)}
+            />
           </>
         )}
 

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect } from "react";
-import { translations, detectBrowserLanguage } from "../utils/translations";
+import { translations } from "../utils/translations";
 import { useLocalStorageValue } from "../hooks/useLocalStorageValue";
 
 const LanguageContext = createContext();
@@ -13,10 +13,12 @@ export const useLanguage = () => {
 };
 
 export const LanguageProvider = ({ children }) => {
-  // Persist language preference under "sigale-language"; lazy init falls
-  // back to browser locale detection on first run. The hook handles the
-  // try/catch so private mode / quota errors don't crash the provider.
-  const [language, setLanguage] = useLocalStorageValue("sigale-language", detectBrowserLanguage);
+  // Spanish by default for everyone (Bogotá audience) — no browser-locale
+  // detection; English only via the organizer menu toggle. The key moved
+  // from "sigale-language" so browsers that auto-detected English reset.
+  // The hook handles the try/catch so private mode / quota errors don't
+  // crash the provider.
+  const [language, setLanguage] = useLocalStorageValue("sigale-lang", "es");
 
   // Mirror the active language onto <html lang="…"> for accessibility tools.
   useEffect(() => {
