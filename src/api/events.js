@@ -78,7 +78,7 @@ export function toApiEventPayload(event) {
 export function fromApiEvent(apiEvent) {
   if (!apiEvent) return null;
   const [date = '', timePart = ''] = String(apiEvent.eventDate || '').split(' ');
-  const stages = (apiEvent.stages || []).map((s) => ({
+  const toStage = (s) => ({
     id: s.id,
     name: s.name,
     price: Number(s.price),
@@ -89,7 +89,17 @@ export function fromApiEvent(apiEvent) {
     sortOrder: s.sortOrder,
     activatesAt: s.activatesAt,
     status: s.status,
-  }));
+  });
+  const stages = (apiEvent.stages || []).map(toStage);
+  // The event's promo ticket type (ticket_stages.kind = 'promo'), or null.
+  // Never part of `stages`, so the edit form never resubmits it.
+  const promo = apiEvent.promo
+    ? {
+      ...toStage(apiEvent.promo),
+      packSize: Number(apiEvent.promo.packSize) || 1,
+      maxPacksPerOrder: Number(apiEvent.promo.maxPacksPerOrder) || 1,
+    }
+    : null;
   return {
     id: apiEvent.id,
     slug: apiEvent.slug || '',
@@ -109,8 +119,10 @@ export function fromApiEvent(apiEvent) {
     salesOpen: !!apiEvent.salesOpen,
     stages,
     activeStage: apiEvent.activeStage || null,
-    // { <lowercased stage name>: price } — used by ticket stats, CSV and the ticket SVG
-    ticketTypes: deriveTicketTypes(stages),
+    promo,
+    // { <lowercased stage name>: price } — used by ticket stats, CSV and the
+    // ticket SVG. Includes the promo so its seats are priced in the stats.
+    ticketTypes: deriveTicketTypes(promo ? [...stages, promo] : stages),
   };
 }
 

@@ -318,6 +318,24 @@ export const translations = {
     newAccount: "Nueva cuenta",
     assignedEvents: "Eventos asignados",
     resetPassword: "Restablecer contraseña",
+
+    // Promo ticket type (ticket_stages.kind = 'promo') + one-type-per-order
+    promoTag: "Promo",
+    promoPerPack: "{n} personas por pack",
+    promoPerPackPrice: "por pack",
+    promoPackUnit: "pack",
+    promoPacksUnit: "packs",
+    promoPacksLabel: "Packs",
+    promoSoldOut: "Agotado",
+    promoMaxPerOrder: "Máx. {n} packs por compra",
+    promoPersonLabel: "Pack {p} · Persona {n}",
+    promoPeopleCount: "{n} personas",
+    promoBuy: "Comprar promo",
+    stagePeopleLabel: "Personas",
+    ticketTypeSwitchTitle: "Cambiar tipo de entrada",
+    ticketTypeSwitchMessage: "Solo puedes comprar un tipo de entrada por compra. ¿Cambiar a {name}? Se borrará tu selección actual.",
+    ticketTypeSwitchConfirm: "Cambiar",
+    ticketTypeSwitchCancel: "Mantener",
   },
 
   en: {
@@ -637,6 +655,24 @@ export const translations = {
     newAccount: "New account",
     assignedEvents: "Assigned events",
     resetPassword: "Reset password",
+
+    // Promo ticket type (ticket_stages.kind = 'promo') + one-type-per-order
+    promoTag: "Promo",
+    promoPerPack: "{n} people per pack",
+    promoPerPackPrice: "per pack",
+    promoPackUnit: "pack",
+    promoPacksUnit: "packs",
+    promoPacksLabel: "Packs",
+    promoSoldOut: "Sold out",
+    promoMaxPerOrder: "Max. {n} packs per order",
+    promoPersonLabel: "Pack {p} · Person {n}",
+    promoPeopleCount: "{n} people",
+    promoBuy: "Buy promo",
+    stagePeopleLabel: "People",
+    ticketTypeSwitchTitle: "Change ticket type",
+    ticketTypeSwitchMessage: "You can only buy one ticket type per order. Switch to {name}? Your current selection will be cleared.",
+    ticketTypeSwitchConfirm: "Switch",
+    ticketTypeSwitchCancel: "Keep",
   }
 };
 

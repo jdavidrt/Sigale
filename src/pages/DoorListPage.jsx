@@ -24,6 +24,27 @@ const TYPE_ORDER = ["artist", "crew", "courtesy"];
 const byName = (a, b) =>
   (a.holderName || "").localeCompare(b.holderName || "", "es", { sensitivity: "base" });
 
+// Paid rows alphabetical, except promo orders (stageKind 'promo'): each one
+// stays together — slotted in by its first holder's name — so door staff find
+// every person of a pack next to each other.
+function sortPaidRows(rows) {
+  const keyOf = (r) => r.holderName || "";
+  const orderKey = new Map();
+  for (const r of rows) {
+    if (r.stageKind !== "promo") continue;
+    const prev = orderKey.get(r.orderId);
+    if (prev === undefined || keyOf(r).localeCompare(prev, "es", { sensitivity: "base" }) < 0) {
+      orderKey.set(r.orderId, keyOf(r));
+    }
+  }
+  const sortKey = (r) => (r.stageKind === "promo" ? orderKey.get(r.orderId) : keyOf(r));
+  return [...rows].sort((a, b) =>
+    sortKey(a).localeCompare(sortKey(b), "es", { sensitivity: "base" })
+    || (a.stageKind === "promo") - (b.stageKind === "promo")
+    || a.orderId - b.orderId
+    || a.id - b.id);
+}
+
 /**
  * The printable document. Rendered twice — once as the on-screen preview
  * (inside #root) and once inside the body-level print portal — from the same
@@ -162,7 +183,7 @@ export const DoorListPage = () => {
     return () => document.body.classList.remove("door-print-mode");
   }, []);
 
-  const sortedPaid = useMemo(() => [...paid].sort(byName), [paid]);
+  const sortedPaid = useMemo(() => sortPaidRows(paid), [paid]);
 
   // Group guests by band (alpha), then sub-group each band by pass type
   // (artist → crew → courtesy), names alpha within each type sub-group.

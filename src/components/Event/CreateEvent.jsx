@@ -95,10 +95,11 @@ export const CreateEvent = ({ isEditing = false }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEditing, event]);
 
-  // ── Capacity meter — Σ stage quotas vs aforo ──────────────────────────────────
+  // ── Capacity meter — Σ stage quotas (+ promo seats) vs aforo ─────────────────
+  // The promo isn't editable here but counts toward aforo, as on the server.
   const assignedCupos = formData.stages.reduce(
     (sum, st) => sum + (Number(st.totalQuantity) || 0),
-    0
+    isEditing ? Number(event?.promo?.totalQuantity) || 0 : 0
   );
   const capacity = Number(formData.venueCapacity) || 0;
   const overCapacity = capacity > 0 && assignedCupos > capacity;

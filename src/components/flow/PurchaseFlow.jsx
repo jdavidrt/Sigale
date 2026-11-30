@@ -15,7 +15,7 @@
  * rewind to change quantity or holder data.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useEvent } from '../../context/EventContext';
 import { useEventSkin, getSkinStarDecor } from '../../hooks/useEventSkin';
 import { useDialog } from '../../context/DialogContext';
@@ -24,7 +24,7 @@ import { Ic } from '../ui/Ic';
 import { FlowShell } from './FlowShell';
 import { purchases, whatsappLink } from '../../api/purchases';
 import { Screen } from '../ui/Screen';
-import { resolveActiveStage, stageCupos } from '../../utils/stages';
+import { resolveActiveStage, stageCupos, promoPacksLeft } from '../../utils/stages';
 import { formatCurrency } from '../../utils/timeFormat';
 
 const MAX_QTY = 6;
@@ -65,7 +65,10 @@ export function PurchaseFlow() {
   const navigate = useNavigate();
   const { slug } = useParams();
   const { event: ctxEvent, eventLoading, loadEventBySlug } = useEvent();
-  const { openCustom } = useDialog();
+  const { openCustom, confirm } = useDialog();
+  // ?tipo=etapa|promo (landing CTAs) preselects one unit of that type.
+  const [searchParams] = useSearchParams();
+  const tipoParam = searchParams.get('tipo');
   const { t } = useLanguage();
 
   // Per-event skin (e.g. ROCK EN VIVO's gold/marble look), keyed on the
@@ -80,8 +83,13 @@ export function PurchaseFlow() {
 
   // All hooks first — they must run on every render in the same order.
   const [step, setStep] = useState(1);
-  const [qty, setQty] = useState(1);
-  const [holders, setHolders] = useState([{ name: '', idNumber: '' }]);
+  // One ticket type per order: 'stage' (the active etapa) or 'promo'.
+  // `units` = people for a stage, packs for the promo. Starts at 0 unless a
+  // landing CTA preselected a type.
+  const [ticketKind, setTicketKind] = useState(() => (tipoParam === 'promo' ? 'promo' : tipoParam === 'etapa' ? 'stage' : null));
+  const [units, setUnits] = useState(() => (tipoParam === 'promo' || tipoParam === 'etapa' ? 1 : 0));
+  // Sparse holder data, indexed by seat; holderRows (below) sizes it to qty.
+  const [holders, setHolders] = useState([]);
   // Buyer's chosen act (tickets.preferredArtist) — required whenever the
   // event has a line-up; captured on step 1 alongside quantity.
   const [preferredArtist, setPreferredArtist] = useState('');
@@ -117,9 +125,26 @@ export function PurchaseFlow() {
   // The demo is always a single-ticket purchase: it hands off to one seeded
   // "Invitado Demo" ticket (order DEMO_ORDER_NUMBER) that the organizer shares
   // back, so a simulated order of 2+ would promise boletas that don't exist.
-  const maxQty = isDemo ? 1 : Math.max(1, Math.min(MAX_QTY, cupos));
+  const maxStageUnits = hasRealStage ? (isDemo ? 1 : Math.max(0, Math.min(MAX_QTY, cupos))) : 0;
 
-  const total = (Number(stage?.price) || 0) * qty;
+  // Promo (ticket_stages.kind = 'promo'): sold in packs of packSize people,
+  // independent of the stage chain. The server enforces the same limits.
+  const promo = event?.promo || null;
+  const packSize = promo?.packSize || 1;
+  const promoPacks = promoPacksLeft(promo);
+  const maxPromoUnits = Math.min(promo?.maxPacksPerOrder || 0, promoPacks);
+
+  const isPromo = ticketKind === 'promo';
+  const maxUnits = isPromo ? maxPromoUnits : ticketKind === 'stage' ? maxStageUnits : 0;
+  // Clamped so a deep link to a type that is unavailable reads as 0.
+  const unitCount = Math.min(units, maxUnits);
+  const qty = isPromo ? unitCount * packSize : unitCount; // seats = ticket rows
+  const selected = isPromo ? promo : stage;
+  const total = (Number(selected?.price) || 0) * qty;
+  const holderRows = Array.from({ length: qty }, (_, i) => holders[i] || { name: '', idNumber: '' });
+  const summaryLabel = isPromo
+    ? `${promo?.name} × ${unitCount} ${unitCount === 1 ? t('promoPackUnit') : t('promoPacksUnit')} (${t('promoPeopleCount').replace('{n}', qty)})`
+    : `${stage?.name} × ${qty}`;
 
   // Bre-B "Llave" = the organizer's phone, same account as the WhatsApp
   // contact. Stored as "57XXXXXXXXXX"; the key is the 10-digit local number.
@@ -144,15 +169,26 @@ export function PurchaseFlow() {
     }
   };
 
-  // Keep one holder card per ticket.
-  const setQuantity = (next) => {
-    const q = Math.max(1, Math.min(maxQty, next));
-    setQty(q);
-    setHolders((prev) => {
-      const out = prev.slice(0, q);
-      while (out.length < q) out.push({ name: '', idNumber: '' });
-      return out;
-    });
+  // Stepper handler for either card. Picking the other type while one is
+  // already selected asks first; confirming switches type (1 unit) and
+  // clears the selection, cancelling keeps it.
+  const changeUnits = async (kind, next) => {
+    if (ticketKind && ticketKind !== kind && unitCount > 0) {
+      const ok = await confirm({
+        title: t('ticketTypeSwitchTitle'),
+        message: t('ticketTypeSwitchMessage').replace('{name}', (kind === 'promo' ? promo?.name : stage?.name) || ''),
+        confirmLabel: t('ticketTypeSwitchConfirm'),
+        cancelLabel: t('ticketTypeSwitchCancel'),
+      });
+      if (!ok) return;
+      setTicketKind(kind);
+      setUnits(1);
+      setHolders([]);
+      return;
+    }
+    const max = kind === 'promo' ? maxPromoUnits : maxStageUnits;
+    setTicketKind(kind);
+    setUnits(Math.max(0, Math.min(max, next)));
   };
 
   // Cosmetic countdown on the payment step.
@@ -185,10 +221,10 @@ export function PurchaseFlow() {
       setReserving(false);
       return;
     }
-    // Defensive guard — by this point hasRealEvent + hasRealStage are true,
-    // but a stale state could still slip a non-numeric id through.
+    // Defensive guard — by this point the event and the chosen ticket type
+    // are loaded, but a stale state could still slip a non-numeric id through.
     const numericEventId = Number(event.id);
-    const numericStageId = Number(stage.id);
+    const numericStageId = Number(selected?.id);
     if (!Number.isFinite(numericEventId) || !Number.isFinite(numericStageId)) {
       setReserveError('No se pudo identificar el evento o la etapa. Recarga la página.');
       throw new Error('Invalid event/stage id');
@@ -199,14 +235,14 @@ export function PurchaseFlow() {
       const res = await purchases.create({
         eventId: numericEventId,
         stageId: numericStageId,
-        stageName: stage?.name ?? '',
+        stageName: selected?.name ?? '',
         quantity: qty,
         totalAmount: total,
         // Contact + holders are deferred to the submit step; we send what we
         // have today (an empty contact is accepted by the server).
         deliveryMethod: delivery.method,
         deliveryContact: delivery.contact,
-        holders,
+        holders: holderRows,
         preferredArtist: artistRequired ? preferredArtist : undefined,
       });
       setOrderId(res.orderId);
@@ -239,7 +275,7 @@ export function PurchaseFlow() {
         await purchases.submit(orderId, {
           deliveryMethod: delivery.method,
           deliveryContact: delivery.contact,
-          holders,
+          holders: holderRows,
         });
       } catch { /* surface gently on next page */ }
     }
@@ -259,14 +295,14 @@ export function PurchaseFlow() {
   // Every holder needs a valid name and ID. Delivery contact must match its
   // chosen method (WhatsApp = numeric phone; Email = valid email address).
   const datosValid = useMemo(() => {
-    const holdersOk = holders.every(
-      (h) => validators.name(h.name) && validators.idNumber(h.idNumber),
+    const holdersOk = holders.length >= qty && holders.slice(0, qty).every(
+      (h) => h && validators.name(h.name) && validators.idNumber(h.idNumber),
     );
     const contactOk = delivery.method === 'email'
       ? validators.email(delivery.contact)
       : validators.phone(delivery.contact);
-    return holdersOk && contactOk;
-  }, [holders, delivery]);
+    return qty > 0 && holdersOk && contactOk;
+  }, [holders, qty, delivery]);
 
   // Early returns AFTER all hooks (rules of hooks). Block the flow until the
   // real event finishes loading; show a friendly message if none exists.
@@ -307,7 +343,9 @@ export function PurchaseFlow() {
       </Screen>
     );
   }
-  if (!hasRealStage) {
+  // Nothing to sell: no active stage AND no promo pack left. The promo sells
+  // on its own even between or after stages.
+  if (!hasRealStage && promoPacks === 0) {
     return (
       <Screen seed={42} {...starDecor}>
         <div className="scr-body pad" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 12, zIndex: 1 }}>
@@ -324,43 +362,64 @@ export function PurchaseFlow() {
   if (step === 1) {
     return (
       <FlowShell {...starDecor} step={1} kicker="Selección" title="Elige tu boleta" onNext={next} onBack={back}
-        cta="Continuar" ctaIcon={<Ic n="chevR" s={20} />} ctaDisabled={artistRequired && !preferredArtist}>
-        <div className="tile purple" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
-            <div className="chip" style={{ background: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff', marginBottom: 8 }}>Etapa activa</div>
-            <div className="label" style={{ color: 'rgba(255,255,255,0.8)', whiteSpace: 'nowrap' }}>{stage?.name || 'Etapa'}</div>
-            <div className="serif" style={{ fontSize: 32, color: 'var(--yellow)', lineHeight: 1, marginTop: 3 }}>{formatCurrency(stage?.price || 0)}</div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--yellow)', letterSpacing: '0.5px', marginTop: 6 }}>✦ Toda entrada incluye pola</div>
-          </div>
-          <div style={{ textAlign: 'center' }}>
-            <div className="serif" style={{ fontSize: 30, color: '#fff' }}>{cupos}</div>
-            <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.75)' }}>{cupos === 1 ? 'cupo' : 'cupos'}</div>
-          </div>
-        </div>
+        cta="Continuar" ctaIcon={<Ic n="chevR" s={20} />} ctaDisabled={qty === 0 || (artistRequired && !preferredArtist)}>
+        {hasRealStage && (
+          <>
+            <div className="tile purple" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div className="chip" style={{ background: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff', marginBottom: 8 }}>Etapa activa</div>
+                <div className="label" style={{ color: 'rgba(255,255,255,0.8)', whiteSpace: 'nowrap' }}>{stage?.name || 'Etapa'}</div>
+                <div className="serif" style={{ fontSize: 32, color: 'var(--yellow)', lineHeight: 1, marginTop: 3 }}>{formatCurrency(stage?.price || 0)}</div>
+                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--yellow)', letterSpacing: '0.5px', marginTop: 6 }}>✦ Toda entrada incluye pola</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div className="serif" style={{ fontSize: 30, color: '#fff' }}>{cupos}</div>
+                <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.75)' }}>{cupos === 1 ? 'cupo' : 'cupos'}</div>
+              </div>
+            </div>
+            <UnitStepper
+              label={t('stagePeopleLabel')}
+              hint={`Máx. ${maxStageUnits} por persona`}
+              value={ticketKind === 'stage' ? unitCount : 0}
+              max={maxStageUnits}
+              onChange={(n) => changeUnits('stage', n)}
+            />
+          </>
+        )}
 
-        <div className="card" style={{ padding: 16, marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div>
-            <div style={{ fontWeight: 600, fontSize: 16 }}>Cantidad</div>
-            <div className="muted" style={{ fontSize: 13 }}>Máx. {maxQty} por persona</div>
-          </div>
-          <div className="stepper">
-            <button
-              type="button"
-              onClick={() => setQuantity(qty - 1)}
-              aria-label="Quitar"
-              disabled={qty <= 1}
-              style={{ opacity: qty <= 1 ? 0.4 : 1 }}
-            >−</button>
-            <span className="qv">{qty}</span>
-            <button
-              type="button"
-              onClick={() => setQuantity(qty + 1)}
-              aria-label="Agregar"
-              disabled={qty >= maxQty}
-              style={{ opacity: qty >= maxQty ? 0.4 : 1 }}
-            >+</button>
-          </div>
-        </div>
+        {promo && (
+          <>
+            <div className="tile orange" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: hasRealStage ? 18 : 0 }}>
+              <div>
+                <div className="chip" style={{ background: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff', marginBottom: 8 }}>{t('promoTag')}</div>
+                <div className="label" style={{ color: 'rgba(255,255,255,0.85)', whiteSpace: 'nowrap' }}>{promo.name}</div>
+                <div className="serif" style={{ fontSize: 32, color: '#fff', lineHeight: 1, marginTop: 3 }}>
+                  {formatCurrency(Number(promo.price) * packSize)} <span style={{ fontSize: 14 }}>{t('promoPerPackPrice')}</span>
+                </div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#fff', marginTop: 6 }}>{t('promoPerPack').replace('{n}', packSize)}</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                {promoPacks > 0 ? (
+                  <>
+                    <div className="serif" style={{ fontSize: 30, color: '#fff' }}>{promoPacks}</div>
+                    <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.8)' }}>{promoPacks === 1 ? t('promoPackUnit') : t('promoPacksUnit')}</div>
+                  </>
+                ) : (
+                  <div className="serif" style={{ fontSize: 20, color: '#fff' }}>{t('promoSoldOut')}</div>
+                )}
+              </div>
+            </div>
+            {promoPacks > 0 && (
+              <UnitStepper
+                label={t('promoPacksLabel')}
+                hint={t('promoMaxPerOrder').replace('{n}', promo.maxPacksPerOrder)}
+                value={isPromo ? unitCount : 0}
+                max={maxPromoUnits}
+                onChange={(n) => changeUnits('promo', n)}
+              />
+            )}
+          </>
+        )}
 
         {artistRequired && (
           <div className="card" style={{ padding: 16, marginTop: 14 }}>
@@ -394,7 +453,11 @@ export function PurchaseFlow() {
 
     const onHolderChange = (i, field, raw) => {
       const cleaned = field === 'idNumber' ? sanitize.numeric(raw) : sanitize.name(raw);
-      setHolders((prev) => prev.map((x, j) => (j === i ? { ...x, [field]: cleaned } : x)));
+      setHolders((prev) => {
+        const out = holderRows.map((h, j) => prev[j] || h);
+        out[i] = { ...out[i], [field]: cleaned };
+        return out;
+      });
     };
     const onContactChange = (raw) => {
       const cleaned = delivery.method === 'whatsapp' ? sanitize.phone(raw) : raw;
@@ -409,12 +472,16 @@ export function PurchaseFlow() {
       <FlowShell {...starDecor} step={2} kicker="Datos de boletas" title="¿Para quién son?" onNext={next} onBack={back}
         cta={reserving ? 'Reservando…' : 'Continuar'} ctaIcon={<Ic n="chevR" s={20} />} ctaDisabled={!datosValid || reserving}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {holders.map((h, i) => {
+          {holderRows.map((h, i) => {
             const nameInvalid = h.name.length >= 4 && !validators.name(h.name);
             const idInvalid = h.idNumber.length > 0 && !validators.idNumber(h.idNumber);
             return (
               <div className="card" key={i} style={{ padding: 14 }}>
-                <div className="label" style={{ marginBottom: 12, color: 'var(--orange-soft)' }}>Boleta {i + 1}</div>
+                <div className="label" style={{ marginBottom: 12, color: 'var(--orange-soft)' }}>
+                  {isPromo
+                    ? t('promoPersonLabel').replace('{p}', Math.floor(i / packSize) + 1).replace('{n}', (i % packSize) + 1)
+                    : `Boleta ${i + 1}`}
+                </div>
                 <div className="field" style={{ marginBottom: 10 }}>
                   <div className="flabel"><span style={{ color: 'var(--lilac)' }}><Ic n="user" s={16} /></span><span className="label" style={{ color: 'var(--cream-dim)' }}>Nombre</span></div>
                   <input
@@ -500,7 +567,7 @@ export function PurchaseFlow() {
         <div className="card" style={{ padding: 16, marginTop: 22 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <div>
-              <div className="label" style={{ color: 'var(--cream-dim)' }}>{stage?.name} × {qty}</div>
+              <div className="label" style={{ color: 'var(--cream-dim)' }}>{summaryLabel}</div>
             </div>
             <div className="serif" style={{ fontSize: 26, color: 'var(--yellow)' }}>{formatCurrency(total)}</div>
           </div>
@@ -606,7 +673,7 @@ export function PurchaseFlow() {
   return (
     <Step6
       orderId={orderId}
-      stage={stage}
+      summaryLabel={summaryLabel}
       qty={qty}
       total={total}
       delivery={delivery}
@@ -619,7 +686,7 @@ export function PurchaseFlow() {
   );
 }
 
-function Step6({ orderId, stage, qty, total, delivery, navigate, isDemo, event, t, banner, starDecor }) {
+function Step6({ orderId, summaryLabel, qty, total, delivery, navigate, isDemo, event, t, banner, starDecor }) {
   // Submit was already marked from step 5 → 6; this is a no-op if so. Demo
   // orders never touched the server in the first place — nothing to submit.
   useEffect(() => {
@@ -686,12 +753,41 @@ function Step6({ orderId, stage, qty, total, delivery, navigate, isDemo, event, 
       <div className="card" style={{ padding: 16, marginTop: 22 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div className="label" style={{ color: 'var(--cream-dim)' }}>Orden #{orderId} · {stage?.name} × {qty}</div>
+            <div className="label" style={{ color: 'var(--cream-dim)' }}>Orden #{orderId} · {summaryLabel}</div>
           </div>
           <div className="serif" style={{ fontSize: 22, color: 'var(--yellow)' }}>{formatCurrency(total)}</div>
         </div>
       </div>
     </FlowShell>
+  );
+}
+
+// Quantity row for one ticket type (people for a stage, packs for the promo).
+function UnitStepper({ label, hint, value, max, onChange }) {
+  return (
+    <div className="card" style={{ padding: 16, marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div>
+        <div style={{ fontWeight: 600, fontSize: 16 }}>{label}</div>
+        <div className="muted" style={{ fontSize: 13 }}>{hint}</div>
+      </div>
+      <div className="stepper">
+        <button
+          type="button"
+          onClick={() => onChange(value - 1)}
+          aria-label="Quitar"
+          disabled={value <= 0}
+          style={{ opacity: value <= 0 ? 0.4 : 1 }}
+        >−</button>
+        <span className="qv">{value}</span>
+        <button
+          type="button"
+          onClick={() => onChange(value + 1)}
+          aria-label="Agregar"
+          disabled={value >= max}
+          style={{ opacity: value >= max ? 0.4 : 1 }}
+        >+</button>
+      </div>
+    </div>
   );
 }
 

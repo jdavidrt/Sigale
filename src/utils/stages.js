@@ -8,6 +8,12 @@ export function resolveActiveStage(event) {
   return event.stages.find((s) => s.status === 'active') ?? null;
 }
 
+/** Whole promo packs still available (0 = Agotado; 0 when there is no promo). */
+export function promoPacksLeft(promo) {
+  if (!promo) return 0;
+  return Math.max(0, Math.floor(stageCupos(promo) / (Number(promo.packSize) || 1)));
+}
+
 /** Remaining spots for a stage; falls back to total - sold - reserved. */
 export function stageCupos(stage) {
   if (!stage) return 0;

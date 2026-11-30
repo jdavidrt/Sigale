@@ -7,10 +7,11 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useEvent } from '../context/EventContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useEventSkin, getSkinStarDecor } from '../hooks/useEventSkin';
 import { StarField } from '../components/ui/StarField';
 import { Ic } from '../components/ui/Ic';
-import { resolveActiveStage, stageCupos } from '../utils/stages';
+import { resolveActiveStage, stageCupos, promoPacksLeft } from '../utils/stages';
 import { formatCurrency, formatTo12Hour, parseLocalDate } from '../utils/timeFormat';
 import { whatsappInfoLink } from '../api/purchases';
 import flyerImg from '../assets/flyer.png';
@@ -47,6 +48,7 @@ export function LandingPage() {
   const navigate = useNavigate();
   const { slug } = useParams();
   const { event: ctxEvent, eventLoading, loadEventBySlug } = useEvent();
+  const { t } = useLanguage();
 
   // Per-event skin (e.g. ROCK EN VIVO's gold/marble look) keyed on the route
   // slug, not the fetched event — so it applies from first paint instead of
@@ -152,13 +154,19 @@ export function LandingPage() {
   const upcoming = (event.stages || []).filter((s) => s.status === 'upcoming');
   // Only truly sold out when no active AND no upcoming stages remain.
   // If upcoming stages still have inventory, show them as "Próximamente" with no buy button.
-  const isSoldOut = !active && upcoming.length === 0 && (event.stages || []).some((s) => s.status === 'sold_out' || s.status === 'closed');
+  // The promo (event.promo, ticket_stages.kind = 'promo') sells on its own,
+  // so the event is only sold out once it has no packs left either.
+  const promo = event.promo || null;
+  const promoPacks = promoPacksLeft(promo);
+  const isSoldOut = !active && upcoming.length === 0 && promoPacks === 0
+    && (event.stages || []).some((s) => s.status === 'sold_out' || s.status === 'closed');
   const flyerSrc = event.flyerImageUrl || flyerImg;
   // Per-event online-sales switch. The demo always shows the buy flow (its wizard simulates the purchase
   // locally) regardless of its own salesOpen value.
   const salesOpenForBuyer = event.salesOpen || event.isDemo;
 
-  const goBuy = () => navigate(`/${event.slug}/compra`);
+  // ?tipo preselects that ticket type in the wizard (one type per order).
+  const goBuy = (tipo) => navigate(`/${event.slug}/compra?tipo=${tipo}`);
 
   const dateLabel = event.date
     ? `${parseLocalDate(event.date)?.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' })} \xB7 ${formatTo12Hour(event.entranceTime || '00:00')}`
@@ -287,9 +295,36 @@ export function LandingPage() {
                     )}
                   </>
                 )}
+                {promo && (
+                  <div className="tile orange stub" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div className="chip" style={{ background: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff', marginBottom: 8 }}>{t('promoTag')}</div>
+                      <div className="label" style={{ color: 'rgba(255,255,255,0.85)', whiteSpace: 'nowrap' }}>{promo.name}</div>
+                      <div className="serif" style={{ fontSize: 38, color: '#fff', lineHeight: 1, marginTop: 3 }}>
+                        {formatCurrency(promo.price * promo.packSize)} <span style={{ fontSize: 14 }}>{t('promoPerPackPrice')}</span>
+                      </div>
+                      <div style={{ fontSize: 16, fontWeight: 700, color: '#fff', marginTop: 6 }}>{t('promoPerPack').replace('{n}', promo.packSize)}</div>
+                    </div>
+                    {salesOpenForBuyer && (
+                      <div style={{ textAlign: 'center' }}>
+                        {promoPacks > 0 ? (
+                          <>
+                            <div className="serif" style={{ fontSize: 36, color: '#fff' }}>{promoPacks}</div>
+                            <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.8)' }}>{promoPacks === 1 ? t('promoPackUnit') : t('promoPacksUnit')}</div>
+                          </>
+                        ) : (
+                          <div className="serif" style={{ fontSize: 22, color: '#fff' }}>{t('promoSoldOut')}</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {salesOpenForBuyer && promoPacks > 0 && (
+                  <button className="btn btn-buy" onClick={() => goBuy('promo')}><Ic n="ticket" s={20} /> {t('promoBuy')}</button>
+                )}
                 {salesOpenForBuyer ? (
                   active ? (
-                    <button className="btn btn-buy" onClick={goBuy}><Ic n="ticket" s={20} /> Comprar boleta</button>
+                    <button className="btn btn-buy" onClick={() => goBuy('etapa')}><Ic n="ticket" s={20} /> Comprar boleta</button>
                   ) : isSoldOut ? (
                     <button className="btn btn-buy" disabled style={{ opacity: 0.55, cursor: 'not-allowed' }}><Ic n="x" s={20} /> ¡Agotado!</button>
                   ) : null

@@ -67,7 +67,20 @@ Events are never deleted — archive instead.
 | `sortOrder` | SMALLINT UNSIGNED | UNIQUE per event |
 | `activatesAt` | DATETIME NULL | scheduler promotion time |
 | `status` | ENUM(`upcoming`, `active`, `sold_out`, `closed`) | see invariants |
-| `activeFlag` | generated | `1` iff `active`; `UNIQUE(eventId, activeFlag)` = one active stage per event |
+| `kind` | ENUM(`stage`, `promo`) | default `stage`; `promo` = a ticket type outside the stage chain (see below) |
+| `packSize`, `maxPacksPerOrder` | TINYINT UNSIGNED NULL | promo only: seats per pack, packs per order |
+| `activeFlag` | generated | `1` iff `active` **and** `kind = 'stage'`; `UNIQUE(eventId, activeFlag)` = one active stage per event |
+
+**Promo rows** (`kind = 'promo'`, migration 015) are sold in packs alongside
+whichever stage is active, or with none. Counters stay in seats (40 = 20 packs
+of 2), and `price` is per seat. The row is permanently `active`: it is never
+`upcoming`, never `sold_out` and never part of the cascade. "Agotado" means
+⌊cupos / packSize⌋ = 0. The public payload returns it as `event.promo`, never
+in `stages`, so `/edit` can't resubmit it. `createPurchase` enforces whole packs,
+1…`maxPacksPerOrder` packs and availability under the row lock. Walk-ins and
+`moveAdminTicketStage` refuse it. Its seats count toward aforo. Every query that
+counts, demotes or reconciles the active stage per event filters
+`kind = 'stage'`. Seeded only for `astromelias2`.
 
 ### `tickets` — the only order table
 
@@ -167,8 +180,9 @@ server listens, tracked in `schema_migrations`. The DDL is idempotent
 | `012_event_archive` | `events.isArchived` |
 | `013_scan_keyword` | `events.scanKeyword` |
 | `014_promote_david_superadmin` | data only: the first account → `super_admin` |
+| `015_promo_ticket_type` | `ticket_stages.kind`, `packSize`, `maxPacksPerOrder`; `activeFlag` ignores promo rows; seeds "Promo 2×50k" for `astromelias2` |
 
-All are applied in production. `009` is unused. **A fresh, empty database does
+All up to `014` are applied in production; `015` applies on the next API deploy. `009` is unused. **A fresh, empty database does
 not bootstrap**: `001` creates the pre-merge tables and nothing renames them,
 so a new environment needs a `009_*` migration that creates the merged
 `tickets` table under its final name. Production also keeps
