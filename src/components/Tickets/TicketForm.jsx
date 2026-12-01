@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, Fragment } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTickets } from "../../context/TicketContext";
 import { admin } from "../../api/admin";
@@ -6,6 +6,7 @@ import { useEvent } from "../../context/EventContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useDialog } from "../../context/DialogContext";
 import { formatCurrency } from "../../utils/timeFormat";
+import { promoPacksLeft } from "../../utils/stages";
 import { parseSingleNameAndId } from "../../utils/ticketPasteParser";
 import { QRDisplay } from "./QRDisplay";
 import { FieldLabel } from "../ui/FieldLabel";
@@ -45,8 +46,24 @@ export const TicketForm = () => {
   const artistRequired = artists.length > 0;
 
   const [formData, setFormData] = useState({ buyerName: "", buyerId: "", buyerPhone: "", ticketType: "", preferredArtist: "" });
-  const [createdTicket, setCreatedTicket] = useState(null);
+  // Seats 2…packSize of a promo pack (seat 1 is the buyer fields above).
+  const [companions, setCompanions] = useState([]);
+  const [createdTickets, setCreatedTickets] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // The promo (ticket_stages.kind = 'promo') is sold one whole pack per sale.
+  const promo = event?.promo && promoPacksLeft(event.promo) > 0 ? event.promo : null;
+  const promoType = promo ? String(promo.name).toLowerCase().trim() : null;
+  const isPromo = !isEditMode && !!promo && formData.ticketType === promoType;
+  const packSize = promo ? promo.packSize : 1;
+
+  const selectType = (ticketType) => {
+    setFormData({ ...formData, ticketType });
+    const promoSelected = !!promo && ticketType === promoType;
+    setCompanions(promoSelected ? Array.from({ length: packSize - 1 }, () => ({ name: "", id: "" })) : []);
+  };
+  const setCompanion = (i, patch) =>
+    setCompanions((prev) => prev.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
   useEffect(() => {
     if (editTicket) {
@@ -78,6 +95,14 @@ export const TicketForm = () => {
       notify({ message: t("idInvalid"), tone: "error" });
       return;
     }
+    if (companions.some((c) => !isNameValid(c.name))) {
+      notify({ message: t("nameInvalid"), tone: "error" });
+      return;
+    }
+    if (companions.some((c) => !isIdValid(c.id))) {
+      notify({ message: t("idInvalid"), tone: "error" });
+      return;
+    }
     if (!isEditMode && artistRequired && !formData.preferredArtist) {
       notify({ message: t("artistRequired"), tone: "error" });
       return;
@@ -98,45 +123,50 @@ export const TicketForm = () => {
         // Walk-in / door sale. Persisted through the server as a confirmed
         // order with a sequential orderId and a server-minted hash — never a
         // localStorage-only addTicket().
-        const stage = (event.stages || []).find(
-          (st) => String(st.name).toLowerCase().trim() === formData.ticketType
+        const stage = [...(event.stages || []), promo].find(
+          (st) => st && String(st.name).toLowerCase().trim() === formData.ticketType
         );
         if (!stage) {
           notify({ message: t("stageInvalid"), tone: "error" });
           return;
         }
+        const holders = [
+          {
+            name: payload.buyerName.trim(),
+            idNumber: payload.buyerId.trim(),
+            // Send null (not the "000" sentinel) so the DB stays clean.
+            phone: formData.buyerPhone.trim() || null,
+          },
+          ...companions.map((c) => ({ name: c.name.trim(), idNumber: c.id.trim(), phone: null })),
+        ];
         const res = await admin.walkIn({
           eventId: event.id,
           stageId: stage.id,
-          quantity: 1,
+          quantity: holders.length,
           preferredArtist: artistRequired ? formData.preferredArtist : undefined,
-          holders: [
-            {
-              name: payload.buyerName.trim(),
-              idNumber: payload.buyerId.trim(),
-              // Send null (not the "000" sentinel) so the DB stays clean.
-              phone: formData.buyerPhone.trim() || null,
-            },
-          ],
+          holders,
         });
-        const minted = res?.tickets?.[0];
-        // Shape the API response into the ticket object QRDisplay expects.
-        setCreatedTicket({
-          ticketId: minted ? `t-${minted.id}` : `order-${res?.orderId}`,
-          dbId: minted?.id ?? null,
-          buyerName: payload.buyerName.trim(),
-          buyerId: payload.buyerId.trim(),
-          buyerPhone: payload.buyerPhone, // sentinel kept for display
-          preferredArtist: artistRequired ? formData.preferredArtist : null,
-          ticketType: formData.ticketType,
-          validationHash: minted?.validationHash ?? null,
-          orderId: res?.orderId ?? null,
-          checkedIn: false,
-          checkInTime: null,
-        });
+        // Shape the API response into the ticket objects QRDisplay expects.
+        setCreatedTickets(holders.map((h, j) => {
+          const minted = res?.tickets?.[j];
+          return {
+            ticketId: minted ? `t-${minted.id}` : `order-${res?.orderId}-${j}`,
+            dbId: minted?.id ?? null,
+            buyerName: h.name,
+            buyerId: h.idNumber,
+            buyerPhone: j === 0 ? payload.buyerPhone : NO_PHONE, // sentinel kept for display
+            preferredArtist: artistRequired ? formData.preferredArtist : null,
+            ticketType: formData.ticketType,
+            validationHash: minted?.validationHash ?? null,
+            orderId: res?.orderId ?? null,
+            checkedIn: false,
+            checkInTime: null,
+          };
+        }));
         // Keep the in-memory list in sync so /tickets reflects the new order.
         refreshFromServer('confirmed', event.id);
         setFormData({ buyerName: "", buyerId: "", buyerPhone: "", ticketType: "", preferredArtist: "" });
+        setCompanions([]);
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     } catch (error) {
@@ -155,7 +185,7 @@ export const TicketForm = () => {
     } catch { /* Clipboard access denied */ }
   };
 
-  const handleNewTicket = () => setCreatedTicket(null);
+  const handleNewTicket = () => setCreatedTickets(null);
 
   // Multi-event: `event` can be transiently null right after login/selector
   // mount, and the demo event never accepts walk-in sales server-side
@@ -191,16 +221,16 @@ export const TicketForm = () => {
                 <FontAwesomeIcon icon={faTicketSimple} className="icon-box-icon" />
               </div>
               <h1 className={s.cardTitle}>
-                {createdTicket ? t("ticketCreated") : (isEditMode ? t("updateTicket") : t("sellTicketsTitle"))}
+                {createdTickets ? t("ticketCreated") : (isEditMode ? t("updateTicket") : t("sellTicketsTitle"))}
               </h1>
             </div>
             <p className={s.cardSubtitle}>
-              {createdTicket ? `${t("ticketFor")} ${createdTicket.buyerName}` : t("manageTicketSales")}
+              {createdTickets ? `${t("ticketFor")} ${createdTickets.map((tk) => tk.buyerName).join(", ")}` : t("manageTicketSales")}
             </p>
           </div>
 
           <div className={s.cardContent}>
-            {createdTicket ? (
+            {createdTickets ? (
               <div className={s.successStack}>
                 {/* Success indicator */}
                 <div className={`glass-clean ${s.detailsSection} ${s.detailsSectionCenter}`}>
@@ -209,14 +239,16 @@ export const TicketForm = () => {
                   </div>
                   <p className={s.successHeading}>{t("readyToGo")}</p>
                   <p className={s.successSubtitle}>{t("ticketGenerated")}</p>
-                  {createdTicket.orderId && (
+                  {createdTickets[0].orderId && (
                     <p className={s.successSubtitle}>
-                      {t("orderNumber")} #{createdTicket.orderId}
+                      {t("orderNumber")} #{createdTickets[0].orderId}
                     </p>
                   )}
                 </div>
 
-                {/* Ticket details */}
+                {/* One details + QR block per seat (a promo pack mints several). */}
+                {createdTickets.map((createdTicket) => (
+                <Fragment key={createdTicket.ticketId}>
                 <div className={`glass-clean ${s.detailsSection}`}>
                   <div className={s.detailsGrid}>
                     <div>
@@ -249,6 +281,8 @@ export const TicketForm = () => {
                     <p className={s.qrTicketId}>ID: {createdTicket.ticketId}</p>
                   </div>
                 </div>
+                </Fragment>
+                ))}
 
                 <button onClick={handleNewTicket} className={`${btn.btn} ${btn.primary} ${btn.lg}`}>
                   <FontAwesomeIcon icon={faPlusCircle} />
@@ -267,7 +301,7 @@ export const TicketForm = () => {
                   {/* Name */}
                   <div>
                     <FieldLabel icon={faUser} rowClass={s.fieldLabelRow} textClass={s.fieldLabelText}>
-                      {t("buyerName")}
+                      {isPromo ? `${t("promoPersonLabel").replace("{p}", 1).replace("{n}", 1)} · ${t("buyerName")}` : t("buyerName")}
                     </FieldLabel>
                     <input
                       type="text"
@@ -328,7 +362,7 @@ export const TicketForm = () => {
                     <FieldLabel icon={faTicketSimple} rowClass={s.fieldLabelRow} textClass={s.fieldLabelText}>
                       {t("ticketType")}
                     </FieldLabel>
-                    <select required value={formData.ticketType} onChange={(e) => setFormData({ ...formData, ticketType: e.target.value })}>
+                    <select required value={formData.ticketType} onChange={(e) => selectType(e.target.value)}>
                       <option value="">{t("selectTicketType")}</option>
                       {/* Only the currently active stage is sellable. Superseded
                           (closed / sold_out) or not-yet-open (upcoming) stages
@@ -342,9 +376,57 @@ export const TicketForm = () => {
                             <option key={st.id} value={type}>{type.toUpperCase()} - {formatCurrency(st.price)}</option>
                           );
                         })}
+                      {/* Promo: one whole pack per walk-in sale. */}
+                      {!isEditMode && promo && (
+                        <option value={promoType}>
+                          {promoType.toUpperCase()} - {t("promoPeopleCount").replace("{n}", packSize)} · {formatCurrency(promo.price * packSize)}
+                        </option>
+                      )}
                     </select>
                     <FontAwesomeIcon icon={faChevronDown} className={s.selectChevron} />
                   </div>
+
+                  {/* Rest of the promo pack: a name + ID per extra person. */}
+                  {companions.map((c, i) => {
+                    const label = t("promoPersonLabel").replace("{p}", 1).replace("{n}", i + 2);
+                    return (
+                      <Fragment key={i}>
+                        <div>
+                          <FieldLabel icon={faUser} rowClass={s.fieldLabelRow} textClass={s.fieldLabelText}>
+                            {label} · {t("buyerName")}
+                          </FieldLabel>
+                          <input
+                            type="text"
+                            required
+                            maxLength={100}
+                            value={c.name}
+                            onChange={(e) => setCompanion(i, { name: e.target.value })}
+                            placeholder={t("enterFullName")}
+                          />
+                          {c.name.length >= MIN_FOR_ALERT && !isNameValid(c.name) && (
+                            <p className={s.fieldError}>{t("nameInvalid")}</p>
+                          )}
+                        </div>
+                        <div>
+                          <FieldLabel icon={faIdCard} rowClass={s.fieldLabelRow} textClass={s.fieldLabelText}>
+                            {label} · {t("idNumber")}
+                          </FieldLabel>
+                          <input
+                            type="tel"
+                            required
+                            maxLength={30}
+                            value={c.id}
+                            onChange={(e) => setCompanion(i, { id: e.target.value })}
+                            placeholder="ID..."
+                            className="text-mono"
+                          />
+                          {c.id.length >= MIN_FOR_ALERT && !isIdValid(c.id) && (
+                            <p className={s.fieldError}>{t("idInvalid")}</p>
+                          )}
+                        </div>
+                      </Fragment>
+                    );
+                  })}
                 </div>
 
                 <button type="submit" disabled={isSubmitting} className={`${btn.btn} ${btn.orange} ${btn.lg}`}>
