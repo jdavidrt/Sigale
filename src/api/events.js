@@ -70,6 +70,7 @@ export function toApiEventPayload(event) {
       sortOrder: s.sortOrder ?? i,
       activatesAt: s.activatesAt || null,
       status: s.status || (i === 0 ? 'active' : 'upcoming'),
+      walkInEnabled: !!s.walkInEnabled,
     })),
   };
 }
@@ -89,6 +90,7 @@ export function fromApiEvent(apiEvent) {
     sortOrder: s.sortOrder,
     activatesAt: s.activatesAt,
     status: s.status,
+    walkInEnabled: !!s.walkInEnabled,
   });
   const stages = (apiEvent.stages || []).map(toStage);
   // The event's promo ticket type (ticket_stages.kind = 'promo'), or null.

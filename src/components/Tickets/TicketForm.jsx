@@ -364,12 +364,11 @@ export const TicketForm = () => {
                     </FieldLabel>
                     <select required value={formData.ticketType} onChange={(e) => selectType(e.target.value)}>
                       <option value="">{t("selectTicketType")}</option>
-                      {/* Only the currently active stage is sellable. Superseded
-                          (closed / sold_out) or not-yet-open (upcoming) stages
-                          must not be offered — the server rejects them anyway
-                          (createWalkInSale requires status = 'active'). */}
+                      {/* Sellable at the door: the active stage, plus any stage
+                          flagged "Vender en taquilla" in /edit that still has
+                          cupos. Mirrors createWalkInSale's guard. */}
                       {(event.stages || [])
-                        .filter((st) => st.status === "active")
+                        .filter((st) => st.status === "active" || (st.walkInEnabled && st.cuposRestantes > 0))
                         .map((st) => {
                           const type = String(st.name).toLowerCase().trim();
                           return (

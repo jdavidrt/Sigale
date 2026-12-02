@@ -14,7 +14,7 @@ import s from "./CreateEvent.module.css";
 import btn from "../Common/Button.module.css";
 
 // One blank stage row for the editor.
-const emptyStage = () => ({ id: null, name: "", price: 0, totalQuantity: 0, activatesAt: "" });
+const emptyStage = () => ({ id: null, name: "", price: 0, totalQuantity: 0, activatesAt: "", walkInEnabled: false });
 
 export const CreateEvent = ({ isEditing = false }) => {
   const navigate = useNavigate();
@@ -71,6 +71,7 @@ export const CreateEvent = ({ isEditing = false }) => {
               price: st.price ?? 0,
               totalQuantity: st.totalQuantity ?? 0,
               activatesAt: st.activatesAt || "",
+              walkInEnabled: !!st.walkInEnabled,
             }))
           : [emptyStage()];
       setFormData({
@@ -171,6 +172,7 @@ export const CreateEvent = ({ isEditing = false }) => {
       sortOrder: i,
       activatesAt: st.activatesAt || null,
       status: i === 0 ? "active" : "upcoming",
+      walkInEnabled: !!st.walkInEnabled,
     }));
 
     const eventObj = {
@@ -501,6 +503,19 @@ export const CreateEvent = ({ isEditing = false }) => {
                         onChange={(e) => updateStage(i, "activatesAt", e.target.value)}
                       />
                     </div>
+
+                    <label className={s.toggleRow}>
+                      <input
+                        type="checkbox"
+                        className={s.toggleInput}
+                        checked={!!stage.walkInEnabled}
+                        onChange={(e) => updateStage(i, "walkInEnabled", e.target.checked)}
+                      />
+                      <span className={s.toggleText}>
+                        <span>{t("stageWalkInLabel")}</span>
+                        <span className={s.toggleHint}>{t("stageWalkInHint")}</span>
+                      </span>
+                    </label>
                   </div>
                 ))}
 

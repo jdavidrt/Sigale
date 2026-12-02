@@ -69,6 +69,7 @@ Events are never deleted — archive instead.
 | `status` | ENUM(`upcoming`, `active`, `sold_out`, `closed`) | see invariants |
 | `kind` | ENUM(`stage`, `promo`) | default `stage`; `promo` = a ticket type outside the stage chain (see below) |
 | `packSize`, `maxPacksPerOrder` | TINYINT UNSIGNED NULL | promo only: seats per pack, packs per order |
+| `walkInEnabled` | TINYINT(1) | "Vender en taquilla" (`/edit`): `createWalkInSale` also accepts this stage when it isn't `active`. Such a sale only bumps `soldQuantity` (availability-checked); the stage's status never changes |
 | `activeFlag` | generated | `1` iff `active` **and** `kind = 'stage'`; `UNIQUE(eventId, activeFlag)` = one active stage per event |
 
 **Promo rows** (`kind = 'promo'`, migration 015) are sold in packs alongside
@@ -182,8 +183,9 @@ server listens, tracked in `schema_migrations`. The DDL is idempotent
 | `013_scan_keyword` | `events.scanKeyword` |
 | `014_promote_david_superadmin` | data only: the first account → `super_admin` |
 | `015_promo_ticket_type` | `ticket_stages.kind`, `packSize`, `maxPacksPerOrder`; `activeFlag` ignores promo rows; seeds "Promo 2×50k" for `astromelias2` |
+| `016_stage_walk_in` | `ticket_stages.walkInEnabled` |
 
-All are applied in production (`015` on 2026-11-30). `009` is unused. **A fresh, empty database does
+All are applied in production (`015` on 2026-11-30) except `016` (pending deploy). `009` is unused. **A fresh, empty database does
 not bootstrap**: `001` creates the pre-merge tables and nothing renames them,
 so a new environment needs a `009_*` migration that creates the merged
 `tickets` table under its final name. Production also keeps
