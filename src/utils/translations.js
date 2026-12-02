@@ -373,6 +373,7 @@ export const translations = {
     comboPriceNotDivisible: "El precio del combo debe dividirse exacto entre las personas del combo.",
     debugModeLabel: "Modo debug",
     debugModeHint: "Muestra detalles técnicos para soporte",
+    microkorgWrongPassword: "Contraseña incorrecta",
   },
 
   en: {
@@ -747,6 +748,7 @@ export const translations = {
     comboPriceNotDivisible: "The combo price must divide evenly by the people per combo.",
     debugModeLabel: "Debug mode",
     debugModeHint: "Shows technical details for support",
+    microkorgWrongPassword: "Wrong password",
   }
 };
 

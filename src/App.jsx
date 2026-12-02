@@ -35,6 +35,7 @@ const LandingPage = lazy(() => import("./pages/LandingPage").then((m) => ({ defa
 const PurchaseFlowPage = lazy(() => import("./pages/PurchaseFlowPage").then((m) => ({ default: m.PurchaseFlowPage })));
 const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
 const ScanPage = lazy(() => import("./pages/ScanPage").then((m) => ({ default: m.ScanPage })));
+const MicrokorgPage = lazy(() => import("./pages/Microkorg/MicrokorgPage").then((m) => ({ default: m.MicrokorgPage })));
 import ErrorBoundary from "./components/ErrorBoundary/ErrorBoundary";
 import { usePageVisibility } from "./hooks/usePageVisibility";
 import { isLoggedIn, isSuperAdmin } from "./api/admin";
@@ -91,6 +92,9 @@ function AppContent() {
                   <Route path="/admin" element={<AdminPage />} />
 
                   <Route path="/scan" element={<ScanPage />} />
+
+                  {/* Hidden, password-gated guide — linked from nowhere. */}
+                  <Route path="/microkorg1" element={<MicrokorgPage />} />
 
                   {/* Organizer tools — all share the AdminLayout chrome, gated
                       by RequireAuth. /admin itself paints its own chrome. */}
