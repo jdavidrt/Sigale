@@ -72,6 +72,19 @@ export function toApiEventPayload(event) {
       status: s.status || (i === 0 ? 'active' : 'upcoming'),
       walkInEnabled: !!s.walkInEnabled,
     })),
+    // The promo/combo row (ticket_stages.kind = 'promo'), in seats and price
+    // per seat. undefined = leave the stored promo untouched; null = remove it
+    // (the server refuses if it has tickets); an object = create/update it.
+    promo: event.promo === undefined
+      ? undefined
+      : event.promo && {
+        id: event.promo.id ?? undefined,
+        name: event.promo.name,
+        price: Number(event.promo.price) || 0,
+        totalQuantity: Number(event.promo.totalQuantity) || 0,
+        packSize: Number(event.promo.packSize) || 1,
+        maxPacksPerOrder: Number(event.promo.maxPacksPerOrder) || 1,
+      },
   };
 }
 
@@ -94,7 +107,8 @@ export function fromApiEvent(apiEvent) {
   });
   const stages = (apiEvent.stages || []).map(toStage);
   // The event's promo ticket type (ticket_stages.kind = 'promo'), or null.
-  // Never part of `stages`, so the edit form never resubmits it.
+  // Never part of `stages`; the event form edits it as a "combo" and sends
+  // it back separately as `promo` (see toApiEventPayload).
   const promo = apiEvent.promo
     ? {
       ...toStage(apiEvent.promo),

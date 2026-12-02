@@ -1,261 +1,706 @@
 /*
  * ============================================================
  * SÍGALE — CreateEvent Module
- * Event creation & edit form with stage management.
+ * Event create/edit form as a settings list: preview card, grouped
+ * rows (summary → tap to edit), colour-coded stage cards + combo,
+ * and a fixed save bar with the capacity meter.
+ * The page side padding comes from AdminLayout (.pad).
  * ============================================================
  */
 
-/* ── Page wrapper ───────────────────────────────────────── */
-.page {
-  min-height: 100dvh;
-  padding: var(--space-7) var(--space-4);
-}
-
-/* ── Form container ─────────────────────────────────────── */
 .form {
-  max-width: 672px;    /* ~2xl in Tailwind terms */
+  width: 100%;
+  max-width: 900px;
   margin: 0 auto;
+  /* room for the fixed save bar */
+  padding: var(--space-6) 0 112px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
 }
 
-
-
-/* ── Main card outer ────────────────────────────────────── */
-.mainCard {
-  border-radius: var(--radius-4xl);
-  padding: var(--space-2);
-  margin: var(--space-3);
-}
-
-
-/* ── Card header (tinted row) ───────────────────────────── */
-.cardHeader {
-  padding: var(--space-6) var(--space-7);
-  background: var(--color-section-tint);
-  border-radius: var(--radius-3xl);
-  margin-bottom: var(--space-3);
-}
-
-.cardHeaderRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin-bottom: var(--space-2);
-}
-
-.cardTitle {
-  font-size: 24px;
-  font-weight: var(--weight-semibold);
+.title {
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-normal);
   color: var(--color-text-heading);
+  margin: 0 var(--space-2) var(--space-7);
+}
+
+.muted {
+  color: var(--am-cream-faint);
+}
+
+.hint {
+  font-size: var(--text-base);
+  line-height: 1.4;
+  color: var(--color-text-muted);
   margin: 0;
-  padding-left: var(--space-4);
 }
 
-.cardSubtitle {
-  font-size: var(--text-md);
-  color: var(--color-text-secondary);
-  opacity: 0.70;
+.error {
+  font-size: var(--text-base);
+  color: var(--color-error);
   margin: 0;
 }
 
-
-/* ── Card inner content area ────────────────────────────── */
-.cardContent {
-  padding: 0 var(--space-3) var(--space-3) var(--space-3);
+/* ── Preview card ───────────────────────────────────────── */
+.preview {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-
-/* ── Section containers (event info, colors, ticket types) ─ */
-.section {
-  border-radius: var(--radius-2xl);
-  padding: var(--space-6);
-}
-
-.sectionHeader {
-  display: flex;
+  gap: var(--space-7);
   align-items: center;
-  gap: var(--space-2);
-  margin-left: var(--space-2);
-  margin-top: var(--space-4);
-  margin-bottom: var(--space-6);
-}
-
-.sectionTitle {
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  color: var(--color-text-secondary);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
-  margin: 0;
-  margin-left: var(--space-2);
-}
-
-
-/* ── Field wrapper ──────────────────────────────────────── */
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.fieldLabel {
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  color: var(--color-text-secondary);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
-  margin-bottom: var(--space-4);
-  margin-left: var(--space-2);
-  display: block;
-}
-
-/* Form field spacing stack */
-.fieldStack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-/* Two-column layout for date+time, color pickers */
-.fieldRow {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
-}
-
-
-/* ── Save button top spacing ────────────────────────────── */
-/* Applied to the submit button to push it away from the section above */
-.saveBtn {
-  margin-top: var(--space-3);
-}
-
-
-/* ── Stage editor (price + quota + optional activation) ─── */
-.stageList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.stageCard {
-  padding: var(--space-6);
+  padding: var(--space-7);
   border-radius: var(--radius-xl);
-  border: 1px solid var(--color-border-primary-md);
+  background: var(--am-black-2);
+  border: 1px solid var(--color-border-subtle);
+}
+
+.previewImg {
+  flex: none;
+  width: 76px;
+  height: 95px;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+  background: var(--am-black-3);
+}
+
+.previewBody {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-1);
 }
 
-.stageCardHead {
+.eyebrow {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.previewName {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-normal);
+  line-height: var(--leading-tight);
+  color: var(--color-text-heading);
+  margin: var(--space-2) 0;
+  overflow-wrap: anywhere;
+}
+
+.previewMeta {
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 26px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-full);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  background: var(--color-tint-white-md);
+  color: var(--color-text-muted);
+}
+
+.pill::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
+.pillOn {
+  background: var(--color-tint-success-md);
+  color: var(--color-success);
+}
+
+/* ── Groups + list ──────────────────────────────────────── */
+.groupTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: var(--space-8) var(--space-3) var(--space-4);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.groupTitle small {
+  font-size: var(--text-base);
+  font-weight: var(--weight-normal);
+  letter-spacing: 0;
+  color: var(--color-text-muted);
+}
+
+.list {
+  background: var(--am-black-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.list > * + * {
+  border-top: 1px solid var(--color-border-divider);
+}
+
+/* ── Settings row (details/summary) ─────────────────────── */
+.row > summary {
+  list-style: none;
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-}
-
-.stageCardHead .field {
-  flex: 1;
-}
-
-.stageGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
-}
-
-.stageRemove {
-  width: var(--size-action-btn);
-  height: var(--size-action-btn);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
+  gap: var(--space-6);
+  min-height: 56px;
+  padding: 0 var(--space-7);
   cursor: pointer;
-  flex-shrink: 0;
-  align-self: flex-end;
-  margin-bottom: var(--space-2);
-  background: var(--color-tint-error-sm);
-  border: 1px solid var(--color-border-error);
+  user-select: none;
+}
+
+.row > summary::-webkit-details-marker {
+  display: none;
+}
+
+.row > summary::after {
+  content: '›';
+  font-size: var(--text-xl);
+  color: var(--am-cream-faint);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.row[open] > summary {
+  background: var(--color-tint-primary);
+}
+
+.row[open] > summary::after {
+  transform: rotate(90deg);
+}
+
+.rowLabel {
+  flex: none;
+  font-weight: var(--weight-medium);
+  color: var(--color-text-primary);
+}
+
+.rowValue {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rowError .rowValue {
   color: var(--color-error);
 }
 
-.addStageBtn {
-  padding: var(--space-6);
-  border-radius: var(--radius-xl);
-  border: 2px dashed var(--color-border-primary-lg);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
+.rowBody {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
   gap: var(--space-4);
-  width: 100%;
+  padding: var(--space-6) var(--space-7) var(--space-7);
 }
 
-/* Wrapper that gives the global .capmeter some breathing room in the form */
-.capWrap {
-  margin-bottom: var(--space-6);
+/* ── Inputs: affix ($, slug prefix) + image thumb ───────── */
+.affix {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid var(--color-border-primary-lg);
+  border-radius: var(--radius-md);
+  background: var(--color-input-bg-solid);
+  overflow: hidden;
 }
 
-
-/* Slug prefix + isPublished/salesOpen toggles */
-.slugField {
+.affix > span {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.slugPrefix {
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
+  padding-left: var(--space-6);
+  font-size: var(--text-body);
+  color: var(--am-cream-faint);
   white-space: nowrap;
 }
 
-.toggleRow {
+.affix input {
+  border: 0;
+  background: transparent;
+  padding-left: var(--space-3);
+}
+
+.affix input:focus {
+  box-shadow: none;
+}
+
+.affix:focus-within {
+  border-color: var(--color-border-primary-focus);
+  box-shadow: var(--shadow-focus);
+}
+
+.imgField {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-5);
+}
+
+.imgField img {
+  flex: none;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: var(--am-black-3);
+}
+
+/* ── Switch (checkbox drawn as an on/off pill) ──────────── */
+.switchRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-7);
+  min-height: 60px;
+  padding: var(--space-4) var(--space-7);
   cursor: pointer;
-  padding: var(--space-4);
-  background: var(--color-tint-primary);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border-primary-sm);
+  user-select: none;
 }
 
-.toggleInput {
-  min-height: auto;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
-.toggleText {
+.switchText {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
-.toggleHint {
-  font-size: var(--text-xs);
+.switchText b {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.switchText small {
+  font-size: var(--text-base);
   color: var(--color-text-muted);
 }
 
-.demoNotice {
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-  margin: calc(var(--space-2) * -1) 0 var(--space-2);
+.switch {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: 0 0 50px;
+  width: 50px;
+  height: 30px;
+  margin: 0;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border-medium);
+  background: var(--color-tint-white-md);
+  cursor: pointer;
+  transition: background var(--duration-base), border-color var(--duration-base);
 }
 
-.fieldError {
-  font-size: var(--text-xs);
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--am-cream-faint);
+  transition: transform var(--duration-base) var(--ease-standard), background var(--duration-base);
+}
+
+.switch:checked {
+  background: var(--color-success);
+  border-color: var(--color-success);
+}
+
+.switch:checked::after {
+  transform: translateX(20px);
+  background: var(--color-text-primary);
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--am-purple-2);
+  outline-offset: 2px;
+}
+
+/* ── Capacity meter (stacked by stage) ──────────────────── */
+.meter {
+  padding: var(--space-7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.meterHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+}
+
+.meterHead b {
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.over .meterHead b {
   color: var(--color-error);
-  margin: calc(var(--space-2) * -1) 0 var(--space-2);
+}
+
+.track {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-tint-white-md);
+  overflow: hidden;
+}
+
+.track > i {
+  display: block;
+  height: 100%;
+  transition: width var(--duration-base) var(--ease-standard);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-7);
+  font-size: var(--text-base);
+  color: var(--color-text-muted);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+/* The combo: striped in the bar, the legend and its card stripe. */
+.striped,
+.stage.combo::before {
+  background: repeating-linear-gradient(45deg, var(--am-lilac-deep) 0 3px, transparent 3px 6px);
+}
+
+/* ── Stage + combo cards ────────────────────────────────── */
+.stageList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-7) var(--space-6);
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6) var(--space-6) var(--space-2) 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--am-black);
+  overflow: hidden;
+}
+
+/* Colour stripe — same colour as the stage's meter segment. */
+.stage::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 5px;
+  background: var(--stage-c);
+}
+
+.stageHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.stageNum {
+  flex: none;
+  min-width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  background: var(--stage-c);
+  color: var(--am-black);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.comboNum {
+  padding: 0 var(--space-4);
+}
+
+.stageName {
+  flex: 1;
+  font-weight: var(--weight-semibold);
+}
+
+.walk {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--touch-min);
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.stageBody,
+.comboGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.stageFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: var(--touch-min);
+}
+
+.push {
+  margin-left: auto;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--touch-min);
+  font-size: var(--text-body);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkbox {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--color-border-medium);
+  background: var(--color-tint-white-md);
+  cursor: pointer;
+  transition: background var(--duration-fast), border-color var(--duration-fast);
+}
+
+.checkbox:checked {
+  border-color: var(--stage-c);
+  background: var(--stage-c) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23140c1f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-6'/%3E%3C/svg%3E") center / 14px no-repeat;
+}
+
+.checkbox:checked + span {
+  color: var(--color-text-primary);
+}
+
+.stageAt {
+  order: 9;
+  flex: 1 1 100%;
+  margin-bottom: var(--space-4);
+}
+
+.chip {
+  padding: 3px var(--space-3);
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: var(--color-tint-white-md);
+  color: var(--color-text-muted);
+}
+
+.chipLive {
+  background: var(--color-tint-success-md);
+  color: var(--color-success);
+}
+
+.iconBtn {
+  flex: none;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.iconBtn:hover {
+  color: var(--color-error);
+  border-color: var(--color-border-error);
+}
+
+.addBtn {
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 48px;
+  border-radius: var(--radius-md);
+  border: 1.5px dashed var(--color-border-medium);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
+.addBtn:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-text-secondary);
+}
+
+.subTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  margin: var(--space-4) var(--space-1) 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.subTitle::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-border-subtle);
+}
+
+.comboSum {
+  flex: 1;
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+}
+
+/* ── Fixed save bar ─────────────────────────────────────── */
+.saveBar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  padding: var(--space-5) 18px calc(var(--space-5) + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--am-black) 92%, transparent);
+  backdrop-filter: blur(var(--blur-md));
+  -webkit-backdrop-filter: blur(var(--blur-md));
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.saveInner {
+  max-width: 900px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-7);
+}
+
+.saveMeter {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.saveMeter .meterHead {
+  font-size: var(--text-base);
+}
+
+.saveMeter .track {
+  height: 6px;
+}
+
+.saveBar .saveBtn {
+  flex: none;
+  width: auto;
+  height: 48px;
+  padding: 0 var(--space-8);
+  font-size: var(--text-body);
+}
+
+@media (min-width: 720px) {
+  .previewImg {
+    width: 112px;
+    height: 140px;
+  }
+
+  .previewName {
+    font-size: var(--text-3xl);
+  }
+
+  .stageList {
+    padding: var(--space-7);
+  }
+
+  .stage {
+    padding: var(--space-7) var(--space-7) var(--space-2) 20px;
+  }
+
+  .stageBody {
+    grid-template-columns: 220px 140px;
+  }
+
+  .stageAt {
+    order: 0;
+    flex: 0 1 260px;
+    margin: 0;
+  }
+
+  .comboGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }

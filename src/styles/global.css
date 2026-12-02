@@ -94,7 +94,10 @@ button {
 
 
 /* ── Form Elements ──────────────────────────────────────── */
-input,
+/* Text-like controls only: `appearance: none` on a checkbox/radio strips its
+   tick, so those keep the native control (tinted below) unless a component
+   draws its own (.checkrow, CreateEvent's switch). */
+input:where(:not([type='checkbox']):not([type='radio'])),
 textarea,
 select {
   font-family: var(--font-base);
@@ -114,6 +117,20 @@ select {
   color: var(--color-text-primary);
   background: var(--color-input-bg-solid);
   border: 1px solid var(--color-border-primary-lg);
+}
+
+/* Native date/time inputs have a wide intrinsic width; without this they
+   overflow narrow grid/flex columns on phones. */
+input,
+textarea,
+select {
+  min-width: 0;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--color-primary);
+  cursor: pointer;
 }
 
 input::placeholder,

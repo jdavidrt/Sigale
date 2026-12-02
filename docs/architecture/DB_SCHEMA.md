@@ -77,7 +77,9 @@ whichever stage is active, or with none. Counters stay in seats (40 = 20 packs
 of 2), and `price` is per seat. The row is permanently `active`: it is never
 `upcoming`, never `sold_out` and never part of the cascade. "Agotado" means
 ⌊cupos / packSize⌋ = 0. The public payload returns it as `event.promo`, never
-in `stages`, so `/edit` can't resubmit it. `createPurchase` and `createWalkInSale`
+in `stages`; `/edit` sends it back as a separate `promo` key (undefined = keep,
+null = remove, object = upsert — `reconcilePromo` in `events.controllers.js`,
+which refuses to drop below sold + reserved or to delete a promo with tickets). `createPurchase` and `createWalkInSale`
 enforce whole packs, 1…`maxPacksPerOrder` packs (`quantityError`) and availability
 under the row lock; the `/sell` form sells one pack per sale with a name + ID per
 seat. `moveAdminTicketStage` refuses it. Its seats count toward aforo. Every query that

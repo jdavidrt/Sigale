@@ -49,8 +49,10 @@ reject → rejected, cupo freed
 - **Promo** (`event.promo`, a `ticket_stages` row with `kind = 'promo'`; today
   only "Promo 2×50k" on `astromelias2`): packs of `packSize` people,
   1…`maxPacksPerOrder` packs per order, sold alongside whichever stage is
-  active (or with none). It's outside the stage chain, there are no organizer
-  settings, and it's set up by migration. One row per seat at the per-seat
+  active (or with none). It's outside the stage chain. Organizers edit it in
+  `/edit` / `/create-event` as a "combo" (people per combo, combo price, combos
+  available, max per order); the form converts to seats and price per seat.
+  One per event. One row per seat at the per-seat
   price, so confirm, reject, delivery, stats and the door list need no special
   cases. See `DB_SCHEMA.md`.
 - **Landing**: the promo card (if any) goes first, then the stage tiles,
@@ -82,7 +84,7 @@ to `/`.
 | `/dashboard` | sales + check-in stats (confirmed rows only) | organizer |
 | `/guest-passes` | artist / crew / courtesy roster, grouped by band, paste-to-bulk-add | organizer |
 | `/lista-puerta` | printable door list: confirmed holders (alphabetical; each promo order kept together) + guest passes | organizer |
-| `/edit` | `CreateEvent` in edit mode (slug locked on the demo and for `event_admin`) | organizer |
+| `/edit` | `CreateEvent` in edit mode: preview card, settings-list rows, colour-coded stage cards + combo, fixed save bar (slug locked on the demo and for `event_admin`) | organizer |
 | `/create-event` | `CreateEvent` in create mode | super_admin |
 | `/events-admin` | every event, show archived, archive / unarchive | super_admin |
 | `/organizers` | accounts, roles, passwords, event assignments | super_admin |

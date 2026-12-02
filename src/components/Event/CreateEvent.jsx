@@ -5,16 +5,72 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useDialog } from "../../context/DialogContext";
 import { isSuperAdmin } from "../../api/admin";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faWandMagicSparkles, faFloppyDisk, faTrash,
-  faCalendarDay, faPlus, faUsers, faLayerGroup, faQrcode,
-} from "@fortawesome/free-solid-svg-icons";
+import { faFloppyDisk, faWandMagicSparkles, faTrash, faPlus } from "@fortawesome/free-solid-svg-icons";
 import { sanitizeSlugInput, isSlugFormatValid } from "../../utils/slug";
+import { parseLocalDate, formatTo12Hour, formatCurrency } from "../../utils/timeFormat";
 import s from "./CreateEvent.module.css";
-import btn from "../Common/Button.module.css";
 
-// One blank stage row for the editor.
-const emptyStage = () => ({ id: null, name: "", price: 0, totalQuantity: 0, activatesAt: "", walkInEnabled: false });
+// Stage colours — the stage card stripe and its capacity-meter segment share one.
+const STAGE_COLORS = ["var(--am-purple-2)", "var(--am-yellow)", "var(--am-orange-soft)", "var(--am-blue)", "var(--am-green)"];
+const COMBO_COLOR = "var(--am-lilac-deep)";
+const stageColor = (i) => STAGE_COLORS[i % STAGE_COLORS.length];
+
+// datetime-local wants 'YYYY-MM-DDTHH:mm'; the API returns 'YYYY-MM-DD HH:mm:ss'.
+const toInputDateTime = (v) => (v ? String(v).replace(" ", "T").slice(0, 16) : "");
+
+const emptyStage = () => ({
+  id: null, name: "", price: 0, totalQuantity: 0, activatesAt: "", scheduled: false, walkInEnabled: false, status: null,
+});
+
+// The promo row (ticket_stages.kind = 'promo') edited as a "combo": the form
+// works in combo price / combo count, the API in price per seat / seats.
+const emptyCombo = () => ({ id: null, name: "", packSize: 2, packPrice: 0, packs: 10, maxPacksPerOrder: 5 });
+const comboSeats = (c) => (c ? (Number(c.packs) || 0) * (Number(c.packSize) || 0) : 0);
+const comboFromPromo = (p) =>
+  p && {
+    id: p.id ?? null,
+    name: p.name || "",
+    packSize: p.packSize,
+    packPrice: Number(p.price) * p.packSize,
+    packs: Math.floor(Number(p.totalQuantity) / p.packSize),
+    maxPacksPerOrder: p.maxPacksPerOrder,
+  };
+
+/** One settings-list row: summary shows the current value, tap to edit. */
+const Row = ({ label, value, open, error, children }) => (
+  <details className={`${s.row} ${error ? s.rowError : ""}`} open={open}>
+    <summary>
+      <span className={s.rowLabel}>{label}</span>
+      <span className={s.rowValue}>{value}</span>
+    </summary>
+    <div className={s.rowBody}>{children}</div>
+  </details>
+);
+
+/** Switch row (Publicado, Ventas, Debug). */
+const SwitchRow = ({ label, hint, checked, onChange }) => (
+  <label className={s.switchRow}>
+    <span className={s.switchText}>
+      <b>{label}</b>
+      {hint && <small>{hint}</small>}
+    </span>
+    <input type="checkbox" className={s.switch} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+  </label>
+);
+
+/** Stacked capacity bar: one segment per stage (+ the combo). */
+const Bar = ({ segs, scale }) => (
+  <div className={s.track}>
+    {segs.map((seg) => (
+      <i
+        key={seg.key}
+        className={seg.striped ? s.striped : undefined}
+        style={{ width: `${(seg.q / scale) * 100}%`, background: seg.striped ? undefined : seg.color }}
+        title={`${seg.name}: ${seg.q}`}
+      />
+    ))}
+  </div>
+);
 
 export const CreateEvent = ({ isEditing = false }) => {
   const navigate = useNavigate();
@@ -41,7 +97,9 @@ export const CreateEvent = ({ isEditing = false }) => {
     salesOpen: false,
     scanKeyword: "",
     stages: [emptyStage()],
+    combo: null,
   });
+  const set = (field) => (e) => setFormData((f) => ({ ...f, [field]: e.target.value }));
 
   // The demo's slug/isDemo are permanently fixed server-side (see the
   // "on a demo row, ignore submitted slug/isDemo" carve-out in
@@ -55,6 +113,7 @@ export const CreateEvent = ({ isEditing = false }) => {
   const canEditSlugAndPublish = isSuperAdmin();
   const slugLocked = isDemoEvent || !canEditSlugAndPublish;
   const [slugError, setSlugError] = useState("");
+  const [isDebug, setIsDebug] = useState(() => localStorage.getItem("debug") === "1");
 
   useEffect(() => {
     if (isEditing && event) {
@@ -70,8 +129,10 @@ export const CreateEvent = ({ isEditing = false }) => {
               name: st.name || "",
               price: st.price ?? 0,
               totalQuantity: st.totalQuantity ?? 0,
-              activatesAt: st.activatesAt || "",
+              activatesAt: toInputDateTime(st.activatesAt),
+              scheduled: !!st.activatesAt,
               walkInEnabled: !!st.walkInEnabled,
+              status: st.status || null,
             }))
           : [emptyStage()];
       setFormData({
@@ -91,20 +152,25 @@ export const CreateEvent = ({ isEditing = false }) => {
         salesOpen: !!event.salesOpen,
         scanKeyword: listEntry?.scanKeyword || "",
         stages,
+        combo: comboFromPromo(event.promo),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEditing, event]);
 
-  // ── Capacity meter — Σ stage quotas (+ promo seats) vs aforo ─────────────────
-  // The promo isn't editable here but counts toward aforo, as on the server.
-  const assignedCupos = formData.stages.reduce(
-    (sum, st) => sum + (Number(st.totalQuantity) || 0),
-    isEditing ? Number(event?.promo?.totalQuantity) || 0 : 0
-  );
+  // ── Capacity meter — Σ stage quotas + combo seats vs aforo ────────────────────
+  const { combo } = formData;
+  const segs = formData.stages.map((st, i) => ({
+    key: `s${i}`,
+    name: st.name || `#${i + 1}`,
+    q: Number(st.totalQuantity) || 0,
+    color: stageColor(i),
+  }));
+  if (combo) segs.push({ key: "combo", name: combo.name || t("combosTitle"), q: comboSeats(combo), color: COMBO_COLOR, striped: true });
+  const assignedCupos = segs.reduce((sum, seg) => sum + seg.q, 0);
   const capacity = Number(formData.venueCapacity) || 0;
   const overCapacity = capacity > 0 && assignedCupos > capacity;
-  const capacityPct = capacity > 0 ? Math.min(100, Math.round((assignedCupos / capacity) * 100)) : 0;
+  const scale = Math.max(capacity, assignedCupos) || 1;
 
   // ── Stage editor handlers ─────────────────────────────────────────────────────
   const addStage = () => setFormData((f) => ({ ...f, stages: [...f.stages, emptyStage()] }));
@@ -117,12 +183,14 @@ export const CreateEvent = ({ isEditing = false }) => {
     setFormData((f) => ({ ...f, stages: f.stages.filter((_, i) => i !== index) }));
   };
 
-  const updateStage = (index, field, value) => {
+  const updateStage = (index, patch) => {
     setFormData((f) => ({
       ...f,
-      stages: f.stages.map((st, i) => (i === index ? { ...st, [field]: value } : st)),
+      stages: f.stages.map((st, i) => (i === index ? { ...st, ...patch } : st)),
     }));
   };
+
+  const updateCombo = (patch) => setFormData((f) => ({ ...f, combo: { ...f.combo, ...patch } }));
 
   const [saving, setSaving] = useState(false);
 
@@ -164,13 +232,38 @@ export const CreateEvent = ({ isEditing = false }) => {
       return;
     }
 
+    let promo = null;
+    if (combo) {
+      const packSize = Number(combo.packSize);
+      const maxPacks = Number(combo.maxPacksPerOrder);
+      const packPrice = Number(combo.packPrice);
+      const validCount = (n) => Number.isInteger(n) && n >= 1 && n <= 20;
+      if (!combo.name.trim() || !validCount(packSize) || !validCount(maxPacks) || !(packPrice >= 0) || !(Number(combo.packs) >= 0)) {
+        notify({ message: t("comboInvalid"), tone: "error" });
+        return;
+      }
+      if (packPrice % packSize !== 0) {
+        notify({ message: t("comboPriceNotDivisible"), tone: "error" });
+        return;
+      }
+      promo = {
+        id: combo.id || undefined,
+        name: combo.name.trim(),
+        price: packPrice / packSize,
+        totalQuantity: comboSeats(combo),
+        packSize,
+        maxPacksPerOrder: maxPacks,
+      };
+    }
+
     const stages = named.map((st, i) => ({
       id: st.id || undefined,
       name: st.name.trim(),
       price: Number(st.price) || 0,
       totalQuantity: Number(st.totalQuantity) || 0,
       sortOrder: i,
-      activatesAt: st.activatesAt || null,
+      // Bogotá wall-clock 'YYYY-MM-DD HH:mm' for the API.
+      activatesAt: st.scheduled && st.activatesAt ? st.activatesAt.replace("T", " ") : null,
       status: i === 0 ? "active" : "upcoming",
       walkInEnabled: !!st.walkInEnabled,
     }));
@@ -197,6 +290,7 @@ export const CreateEvent = ({ isEditing = false }) => {
       // mapping (`undefined` only when the field is untouched).
       scanKeyword: formData.scanKeyword.trim(),
       stages,
+      promo,
     };
 
     // The API (MySQL) is the source of truth. Await it so a failure (e.g. 409
@@ -219,326 +313,331 @@ export const CreateEvent = ({ isEditing = false }) => {
     }
   };
 
-  // Block submit while over capacity so the meter is a hard guardrail, not advice.
-  const submitDisabled = overCapacity;
+  const handleDebugToggle = (on) => {
+    if (on) localStorage.setItem("debug", "1");
+    else localStorage.removeItem("debug");
+    setIsDebug(on);
+    window.location.reload();
+  };
+
+  // ── Row summaries ─────────────────────────────────────────────────────────────
+  // Create mode: every row starts open (nothing to summarise yet).
+  const open = !isEditing;
+  const empty = <span className={s.muted}>—</span>;
+  const fileName = (url) => (url ? url.split("/").pop() : empty);
+  const dateLabel = formData.date
+    ? parseLocalDate(formData.date).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" })
+    : "";
+  const timeLabel = formatTo12Hour(formData.entranceTime);
+  const stageChip = (st, i) => {
+    const status = st.status || (i === 0 ? "active" : null);
+    if (status === "active") return <span className={`${s.chip} ${s.chipLive}`}>{t("stageOnSale")}</span>;
+    if (status === "sold_out") return <span className={s.chip}>{t("stageSoldOutChip")}</span>;
+    if (status === "closed") return <span className={s.chip}>{t("stageClosedChip")}</span>;
+    return null;
+  };
 
   return (
-    <div className={s.page}>
-      <form onSubmit={handleSubmit} className={s.form}>
+    <form
+      onSubmit={handleSubmit}
+      // Native `required` can't focus a field inside a closed row — open it first.
+      onInvalidCapture={(e) => e.target.closest("details")?.setAttribute("open", "")}
+      className={s.form}
+    >
+      <h1 className={s.title}>{isEditing ? t("editEventTitle") : t("createNewEvent")}</h1>
 
-        {/* Main Card */}
-        <div className={`${s.mainCard} glass-elevated shadow-floating`}>
-          {/* Header */}
-          <div className={s.cardHeader}>
-            <div className={s.cardHeaderRow}>
-              <div className="icon-box">
-                <FontAwesomeIcon icon={faWandMagicSparkles} className="icon-box-icon" />
-              </div>
-              <h1 className={s.cardTitle}>{isEditing ? t("editEventTitle") : t("createNewEvent")}</h1>
-            </div>
-            <p className={s.cardSubtitle}>{t("setupEventDetails")}</p>
+      {/* Preview — the event at a glance */}
+      <div className={s.preview}>
+        {formData.flyerImageUrl && <img className={s.previewImg} src={formData.flyerImageUrl} alt="" />}
+        <div className={s.previewBody}>
+          <span className={s.eyebrow}>{t("previewLabel")}</span>
+          <h2 className={s.previewName}>{formData.name || "—"}</h2>
+          {(dateLabel || timeLabel) && <p className={s.previewMeta}>{[dateLabel, timeLabel].filter(Boolean).join(" · ")}</p>}
+          {formData.venue && <p className={s.previewMeta}>{formData.venue}</p>}
+          <div className={s.pills}>
+            <span className={`${s.pill} ${formData.isPublished ? s.pillOn : ""}`}>
+              {formData.isPublished ? t("statusPublished") : t("statusHidden")}
+            </span>
+            <span className={`${s.pill} ${formData.salesOpen ? s.pillOn : ""}`}>
+              {formData.salesOpen ? t("statusSalesOpen") : t("statusSalesClosed")}
+            </span>
           </div>
+        </div>
+      </div>
 
-          <div className={s.cardContent}>
+      {/* Estado */}
+      <h3 className={s.groupTitle}>{t("groupStatus")}</h3>
+      <div className={s.list}>
+        {canEditSlugAndPublish && (
+          <SwitchRow
+            label={t("eventPublishedLabel")}
+            hint={t("eventPublishedHint")}
+            checked={formData.isPublished}
+            onChange={(on) => setFormData((f) => ({ ...f, isPublished: on }))}
+          />
+        )}
+        <SwitchRow
+          label={t("eventSalesOpenLabel")}
+          hint={t("eventSalesOpenHint")}
+          checked={formData.salesOpen}
+          onChange={(on) => setFormData((f) => ({ ...f, salesOpen: on }))}
+        />
+      </div>
 
-            {/* Event Info Section */}
-            <div className={`${s.section} glass-clean`}>
-              <div className={s.sectionHeader}>
-                <FontAwesomeIcon icon={faCalendarDay} className="label-icon" />
-                <h2 className={s.sectionTitle}>{t("eventDetails")}</h2>
+      {/* Evento */}
+      <h3 className={s.groupTitle}>{t("groupEvent")}</h3>
+      <div className={s.list}>
+        <Row label={t("eventName")} value={formData.name || empty} open={open}>
+          <input type="text" required maxLength={160} value={formData.name} onChange={set("name")}
+            placeholder={t("eventNamePlaceholder")} aria-label={t("eventName")} />
+        </Row>
+        <Row label={t("eventSlugLabel")} value={formData.slug ? `/${formData.slug}` : empty} open={open || !!slugError} error={!!slugError}>
+          {slugLocked ? (
+            <>
+              <input type="text" value={formData.slug} disabled aria-label={t("eventSlugLabel")} />
+              {isDemoEvent && <p className={s.hint}>{t("eventIsDemoNotice")}</p>}
+            </>
+          ) : (
+            <>
+              <div className={s.affix}>
+                <span>{t("eventSlugHint")}</span>
+                <input
+                  type="text" required maxLength={80} value={formData.slug} placeholder="mi-evento" aria-label={t("eventSlugLabel")}
+                  onChange={(e) => {
+                    setFormData((f) => ({ ...f, slug: sanitizeSlugInput(e.target.value) }));
+                    if (slugError) setSlugError("");
+                  }}
+                />
+              </div>
+              {slugError && <p className={s.error}>{slugError}</p>}
+            </>
+          )}
+        </Row>
+        <Row label={t("date")} value={dateLabel || empty} open={open}>
+          <input type="date" required value={formData.date} onChange={set("date")} aria-label={t("date")} />
+        </Row>
+        <Row label={t("entranceTime")} value={timeLabel || empty} open={open}>
+          <input type="time" required value={formData.entranceTime} onChange={set("entranceTime")} aria-label={t("entranceTime")} />
+        </Row>
+        <Row label={t("description")} value={formData.description || empty} open={open}>
+          <textarea rows={3} maxLength={1000} value={formData.description} onChange={set("description")}
+            placeholder={t("descriptionPlaceholder")} aria-label={t("description")} />
+        </Row>
+        <Row label={t("artists")} value={formData.artists || empty} open={open}>
+          <input type="text" value={formData.artists} onChange={set("artists")} placeholder={t("artistsPlaceholder")} aria-label={t("artists")} />
+        </Row>
+      </div>
+
+      {/* Lugar y aforo */}
+      <h3 className={s.groupTitle}>{t("groupVenue")}</h3>
+      <div className={s.list}>
+        <Row label={t("venueName")} value={formData.venue || empty} open={open}>
+          <input type="text" required maxLength={200} value={formData.venue} onChange={set("venue")}
+            placeholder={t("venuePlaceholder")} aria-label={t("venueName")} />
+        </Row>
+        <Row label={t("fullAddress")} value={formData.address || empty} open={open}>
+          <input type="text" required maxLength={200} value={formData.address} onChange={set("address")}
+            placeholder={t("addressPlaceholder")} aria-label={t("fullAddress")} />
+        </Row>
+        <Row label={t("venueCapacity")} value={capacity ? t("promoPeopleCount").replace("{n}", capacity) : empty} open={open}>
+          <input type="number" min={1} required value={formData.venueCapacity} onChange={set("venueCapacity")}
+            placeholder={t("venueCapacityPlaceholder")} aria-label={t("venueCapacity")} inputMode="numeric" />
+        </Row>
+      </div>
+
+      {/* Etapas + combos */}
+      <h3 className={s.groupTitle}>
+        {t("stages")}
+        <small>{assignedCupos}{capacity > 0 ? `/${capacity}` : ""}</small>
+      </h3>
+      <div className={s.list}>
+        <div className={`${s.meter} ${overCapacity ? s.over : ""}`}>
+          <div className={s.meterHead}>
+            <span>{t("capacityUsed")}</span>
+            <span>
+              <b>{assignedCupos}{capacity > 0 ? ` / ${capacity}` : ""}</b>
+              {capacity > 0 && !overCapacity && <small> · {t("capacityLeft").replace("{n}", capacity - assignedCupos)}</small>}
+            </span>
+          </div>
+          <Bar segs={segs} scale={scale} />
+          <div className={s.legend}>
+            {segs.map((seg) => (
+              <span key={seg.key}>
+                <i className={seg.striped ? s.striped : ""} style={{ background: seg.striped ? undefined : seg.color }} />
+                {seg.name} {seg.q}
+              </span>
+            ))}
+          </div>
+          {overCapacity && <p className={s.error}>{t("overCapacityBy").replace("{n}", assignedCupos - capacity)}</p>}
+          {capacity <= 0 && <p className={s.hint}>{t("setCapacityFirst")}</p>}
+        </div>
+
+        <div className={s.stageList}>
+          {formData.stages.map((stage, i) => (
+            <div key={i} className={s.stage} style={{ "--stage-c": stageColor(i) }}>
+              <div className={s.stageHead}>
+                <span className={s.stageNum}>{i + 1}</span>
+                <input
+                  type="text" className={s.stageName} value={stage.name} maxLength={80}
+                  onChange={(e) => updateStage(i, { name: e.target.value })}
+                  placeholder={t("stageName")} aria-label={t("stageName")}
+                />
+                <label className={s.walk} title={t("stageWalkInHint")}>
+                  <span>{t("stageWalkInShort")}</span>
+                  <input type="checkbox" className={s.switch} checked={!!stage.walkInEnabled}
+                    onChange={(e) => updateStage(i, { walkInEnabled: e.target.checked })} aria-label={t("stageWalkInLabel")} />
+                </label>
               </div>
 
-              <div className={s.fieldStack}>
-                <div className={s.field}>
-                  <label className={s.fieldLabel}>{t("eventName")}</label>
-                  <input
-                    type="text" required maxLength={160} value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder={t("eventNamePlaceholder")}
-                  />
-                </div>
-
-                <div className={s.field}>
-                  <label className={s.fieldLabel}>{t("eventSlugLabel")}</label>
-                  {slugLocked ? (
-                    <>
-                      <input type="text" value={formData.slug} disabled />
-                      {isDemoEvent && <p className={s.demoNotice}>{t("eventIsDemoNotice")}</p>}
-                    </>
-                  ) : (
-                    <>
-                      <div className={s.slugField}>
-                        <span className={s.slugPrefix}>{t("eventSlugHint")}</span>
-                        <input
-                          type="text" required maxLength={80} value={formData.slug}
-                          onChange={(e) => {
-                            setFormData({ ...formData, slug: sanitizeSlugInput(e.target.value) });
-                            if (slugError) setSlugError("");
-                          }}
-                          placeholder="mi-evento"
-                        />
-                      </div>
-                      {slugError && <p className={s.fieldError}>{slugError}</p>}
-                    </>
-                  )}
-                </div>
-
-                <div className={s.fieldRow}>
-                  {canEditSlugAndPublish && (
-                    <label className={s.toggleRow}>
-                      <input
-                        type="checkbox"
-                        className={s.toggleInput}
-                        checked={formData.isPublished}
-                        onChange={(e) => setFormData({ ...formData, isPublished: e.target.checked })}
-                      />
-                      <span className={s.toggleText}>
-                        <span>{t("eventPublishedLabel")}</span>
-                        <span className={s.toggleHint}>{t("eventPublishedHint")}</span>
-                      </span>
-                    </label>
-                  )}
-                  <label className={s.toggleRow}>
-                    <input
-                      type="checkbox"
-                      className={s.toggleInput}
-                      checked={formData.salesOpen}
-                      onChange={(e) => setFormData({ ...formData, salesOpen: e.target.checked })}
-                    />
-                    <span className={s.toggleText}>
-                      <span>{t("eventSalesOpenLabel")}</span>
-                      <span className={s.toggleHint}>{t("eventSalesOpenHint")}</span>
-                    </span>
-                  </label>
-                </div>
-
-                {/* Public scan keyword — never prefilled from the
-                    getById response (security invariant), only from the
-                    matching organizerEvents entry; see the effect above. */}
-                <div className={s.field}>
-                  <label className={s.fieldLabel}>
-                    <FontAwesomeIcon icon={faQrcode} style={{ marginRight: 6 }} />
-                    {t("eventScanKeywordLabel")}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={formData.scanKeyword}
-                    onChange={(e) => setFormData({ ...formData, scanKeyword: e.target.value })}
-                    placeholder={t("scanKeywordPlaceholder")}
-                  />
-                  <p className={s.toggleHint} style={{ marginTop: 4 }}>{t("eventScanKeywordHint")}</p>
-                </div>
-
-                <div className={s.field}>
-                  <label className={s.fieldLabel}>{t("description")}</label>
-                  <textarea
-                    rows={3} maxLength={1000} value={formData.description}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    placeholder={t("descriptionPlaceholder")}
-                  />
-                </div>
-
-                <div className={s.fieldRow}>
-                  <div className={s.field}>
-                    <label className={s.fieldLabel}>{t("date")}</label>
-                    <input
-                      type="date" required value={formData.date}
-                      onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                    />
+              <div className={s.stageBody}>
+                <label className={s.field}>
+                  <span className={s.label}>{t("price")}</span>
+                  <div className={s.affix}>
+                    <span>$</span>
+                    <input type="number" min={0} inputMode="numeric" value={stage.price} placeholder="0"
+                      onChange={(e) => updateStage(i, { price: e.target.value })} />
                   </div>
-                  <div className={s.field}>
-                    <label className={s.fieldLabel}>{t("entranceTime")}</label>
-                    <input
-                      type="time" required value={formData.entranceTime}
-                      onChange={(e) => setFormData({ ...formData, entranceTime: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className={s.field}>
-                  <label className={s.fieldLabel}>{t("venueName")}</label>
-                  <input
-                    type="text" required maxLength={200} value={formData.venue}
-                    onChange={(e) => setFormData({ ...formData, venue: e.target.value })}
-                    placeholder={t("venuePlaceholder")}
-                  />
-                </div>
-
-                <div className={s.field}>
-                  <label className={s.fieldLabel}>{t("fullAddress")}</label>
-                  <input
-                    type="text" required maxLength={200} value={formData.address}
-                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    placeholder={t("addressPlaceholder")}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Additional Details Section */}
-            <div className={`${s.section} glass-clean`}>
-              <div className={s.sectionHeader}>
-                <FontAwesomeIcon icon={faUsers} className="label-icon" />
-                <h2 className={s.sectionTitle}>{t("additionalDetails")}</h2>
+                </label>
+                <label className={s.field}>
+                  <span className={s.label}>{t("quantity")}</span>
+                  <input type="number" min={0} inputMode="numeric" value={stage.totalQuantity} placeholder="0"
+                    onChange={(e) => updateStage(i, { totalQuantity: e.target.value })} />
+                </label>
               </div>
 
-              <div className={s.fieldStack}>
-                <div className={s.field}>
-                  <label className={s.fieldLabel}>{t("venueCapacity")}</label>
-                  <input
-                    type="number" min={1} required value={formData.venueCapacity}
-                    onChange={(e) => setFormData({ ...formData, venueCapacity: e.target.value })}
-                    placeholder={t("venueCapacityPlaceholder")}
-                  />
-                </div>
-
-                <div className={s.field}>
-                  <label className={s.fieldLabel}>{t("artists")}</label>
-                  <input
-                    type="text" value={formData.artists}
-                    onChange={(e) => setFormData({ ...formData, artists: e.target.value })}
-                    placeholder={t("artistsPlaceholder")}
-                  />
-                </div>
-
-                <div className={s.field}>
-                  <label className={s.fieldLabel}>{t("whatsappNumber")}</label>
-                  <input
-                    type="text" inputMode="tel" value={formData.whatsappNumber}
-                    onChange={(e) => setFormData({ ...formData, whatsappNumber: e.target.value })}
-                    placeholder={t("whatsappPlaceholder")}
-                  />
-                </div>
-
-                <div className={s.field}>
-                  <label className={s.fieldLabel}>{t("flyerImageUrl")}</label>
-                  <input
-                    type="url" value={formData.flyerImageUrl}
-                    onChange={(e) => setFormData({ ...formData, flyerImageUrl: e.target.value })}
-                    placeholder="https://…"
-                  />
-                </div>
-
-                <div className={s.field}>
-                  <label className={s.fieldLabel}>{t("bankQrImageUrl")}</label>
-                  <input
-                    type="url" value={formData.bankQrImageUrl}
-                    onChange={(e) => setFormData({ ...formData, bankQrImageUrl: e.target.value })}
-                    placeholder="https://…"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Stages Section */}
-            <div className={`${s.section} glass-clean`}>
-              <div className={s.sectionHeader}>
-                <FontAwesomeIcon icon={faLayerGroup} className="label-icon" />
-                <h2 className={s.sectionTitle}>{t("stages")}</h2>
-              </div>
-
-              {/* Live capacity meter — blocks submit when over aforo */}
-              <div className={s.capWrap}>
-                <div className={`capmeter ${overCapacity ? "over" : ""}`}>
-                  <div className="capmeter-head">
-                    <span>{t("capacityUsed")}</span>
-                    <span className="v">
-                      {assignedCupos}{capacity > 0 ? ` / ${capacity}` : ""}
-                    </span>
-                  </div>
-                  <div className="capmeter-track">
-                    <div className="capmeter-fill" style={{ width: `${capacityPct}%` }} />
-                  </div>
-                  {overCapacity && <p className="capmeter-note">{t("overCapacity")}</p>}
-                  {capacity <= 0 && <p className="capmeter-note" style={{ color: "var(--color-text-muted)" }}>{t("setCapacityFirst")}</p>}
-                </div>
-              </div>
-
-              <div className={s.stageList}>
-                {formData.stages.map((stage, i) => (
-                  <div key={i} className={`${s.stageCard} glass-clean`}>
-                    <div className={s.stageCardHead}>
-                      <div className={s.field}>
-                        <label className={s.fieldLabel}>{t("stageName")}</label>
-                        <input
-                          type="text" value={stage.name}
-                          onChange={(e) => updateStage(i, "name", e.target.value)}
-                          placeholder={t("newType") || "Preventa…"}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removeStage(i)}
-                        className={s.stageRemove}
-                        aria-label={t("removeType")}
-                      >
-                        <FontAwesomeIcon icon={faTrash} />
-                      </button>
-                    </div>
-
-                    <div className={s.stageGrid}>
-                      <div className={s.field}>
-                        <label className={s.fieldLabel}>{t("price")}</label>
-                        <input
-                          type="number" min={0} value={stage.price}
-                          onChange={(e) => updateStage(i, "price", e.target.value)}
-                          placeholder="0"
-                        />
-                      </div>
-                      <div className={s.field}>
-                        <label className={s.fieldLabel}>{t("quantity")}</label>
-                        <input
-                          type="number" min={0} value={stage.totalQuantity}
-                          onChange={(e) => updateStage(i, "totalQuantity", e.target.value)}
-                          placeholder="0"
-                        />
-                      </div>
-                    </div>
-
-                    <div className={s.field}>
-                      <label className={s.fieldLabel}>{t("activatesAt")}</label>
-                      <input
-                        type="datetime-local" value={stage.activatesAt}
-                        onChange={(e) => updateStage(i, "activatesAt", e.target.value)}
-                      />
-                    </div>
-
-                    <label className={s.toggleRow}>
-                      <input
-                        type="checkbox"
-                        className={s.toggleInput}
-                        checked={!!stage.walkInEnabled}
-                        onChange={(e) => updateStage(i, "walkInEnabled", e.target.checked)}
-                      />
-                      <span className={s.toggleText}>
-                        <span>{t("stageWalkInLabel")}</span>
-                        <span className={s.toggleHint}>{t("stageWalkInHint")}</span>
-                      </span>
-                    </label>
-                  </div>
-                ))}
-
-                <button type="button" onClick={addStage} className={s.addStageBtn}>
-                  <FontAwesomeIcon icon={faPlus} />
-                  <span>{t("addStage")}</span>
+              <div className={s.stageFoot}>
+                <label className={s.check}>
+                  <input type="checkbox" className={s.checkbox} checked={stage.scheduled}
+                    onChange={(e) => updateStage(i, e.target.checked ? { scheduled: true } : { scheduled: false, activatesAt: "" })} />
+                  <span>{t("stageSchedule")}</span>
+                </label>
+                {stage.scheduled && (
+                  <input type="datetime-local" className={s.stageAt} value={stage.activatesAt} aria-label={t("activatesAt")}
+                    onChange={(e) => updateStage(i, { activatesAt: e.target.value })} />
+                )}
+                <span className={s.push} />
+                {stageChip(stage, i)}
+                <button type="button" className={s.iconBtn} onClick={() => removeStage(i)} aria-label={t("removeType")}>
+                  <FontAwesomeIcon icon={faTrash} />
                 </button>
               </div>
             </div>
+          ))}
 
-            {/* Save Button */}
-            <button
-              type="submit"
-              disabled={submitDisabled || saving}
-              className={`${btn.btn} ${btn.primary} ${btn.lg} ${s.saveBtn}`}
-            >
-              <FontAwesomeIcon icon={isEditing ? faFloppyDisk : faWandMagicSparkles} />
-              <span>{saving ? `${t("loading")}…` : isEditing ? t("updateEvent") : t("createEvent")}</span>
+          <p className={s.hint}>{t("stagesHint")}</p>
+          <button type="button" onClick={addStage} className={s.addBtn}>
+            <FontAwesomeIcon icon={faPlus} />
+            <span>{t("addStage")}</span>
+          </button>
+
+          <h4 className={s.subTitle}>{t("combosTitle")}</h4>
+          <p className={s.hint}>{t("combosHint")}</p>
+          {combo ? (
+            <div className={`${s.stage} ${s.combo}`} style={{ "--stage-c": COMBO_COLOR }}>
+              <div className={s.stageHead}>
+                <span className={`${s.stageNum} ${s.comboNum}`}>{combo.packSize}×</span>
+                <input type="text" className={s.stageName} value={combo.name} maxLength={80}
+                  onChange={(e) => updateCombo({ name: e.target.value })}
+                  placeholder={t("comboNamePlaceholder")} aria-label={t("comboNamePlaceholder")} />
+              </div>
+              <div className={s.comboGrid}>
+                <label className={s.field}>
+                  <span className={s.label}>{t("comboPackSize")}</span>
+                  <input type="number" min={1} max={20} inputMode="numeric" value={combo.packSize}
+                    onChange={(e) => updateCombo({ packSize: e.target.value })} />
+                </label>
+                <label className={s.field}>
+                  <span className={s.label}>{t("comboPackPrice")}</span>
+                  <div className={s.affix}>
+                    <span>$</span>
+                    <input type="number" min={0} inputMode="numeric" value={combo.packPrice}
+                      onChange={(e) => updateCombo({ packPrice: e.target.value })} />
+                  </div>
+                </label>
+                <label className={s.field}>
+                  <span className={s.label}>{t("comboPacks")}</span>
+                  <input type="number" min={0} inputMode="numeric" value={combo.packs}
+                    onChange={(e) => updateCombo({ packs: e.target.value })} />
+                </label>
+                <label className={s.field}>
+                  <span className={s.label}>{t("comboMaxPerOrder")}</span>
+                  <input type="number" min={1} max={20} inputMode="numeric" value={combo.maxPacksPerOrder}
+                    onChange={(e) => updateCombo({ maxPacksPerOrder: e.target.value })} />
+                </label>
+              </div>
+              <div className={s.stageFoot}>
+                <span className={s.comboSum}>
+                  {t("comboSummary")
+                    .replace("{seats}", comboSeats(combo))
+                    .replace("{price}", formatCurrency(Number(combo.packSize) > 0 ? Math.round(Number(combo.packPrice) / Number(combo.packSize)) : 0, "es-CO"))}
+                </span>
+                <button type="button" className={s.iconBtn} onClick={() => setFormData((f) => ({ ...f, combo: null }))} aria-label={t("removeCombo")}>
+                  <FontAwesomeIcon icon={faTrash} />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setFormData((f) => ({ ...f, combo: emptyCombo() }))} className={s.addBtn}>
+              <FontAwesomeIcon icon={faPlus} />
+              <span>{t("addCombo")}</span>
             </button>
-          </div>
+          )}
         </div>
+      </div>
 
-      </form>
-    </div>
+      {/* Contacto y pago */}
+      <h3 className={s.groupTitle}>{t("groupContact")}</h3>
+      <div className={s.list}>
+        <Row label={t("whatsappNumber")} value={formData.whatsappNumber || empty} open={open}>
+          <input type="text" inputMode="tel" value={formData.whatsappNumber} onChange={set("whatsappNumber")}
+            placeholder={t("whatsappPlaceholder")} aria-label={t("whatsappNumber")} />
+        </Row>
+        <Row label={t("flyerImageUrl")} value={fileName(formData.flyerImageUrl)} open={open}>
+          <div className={s.imgField}>
+            {formData.flyerImageUrl && <img src={formData.flyerImageUrl} alt="" />}
+            <input type="url" value={formData.flyerImageUrl} onChange={set("flyerImageUrl")} placeholder="https://…" aria-label={t("flyerImageUrl")} />
+          </div>
+        </Row>
+        <Row label={t("bankQrImageUrl")} value={fileName(formData.bankQrImageUrl)} open={open}>
+          <div className={s.imgField}>
+            {formData.bankQrImageUrl && <img src={formData.bankQrImageUrl} alt="" />}
+            <input type="url" value={formData.bankQrImageUrl} onChange={set("bankQrImageUrl")} placeholder="https://…" aria-label={t("bankQrImageUrl")} />
+          </div>
+        </Row>
+      </div>
+
+      {/* Avanzado */}
+      <h3 className={s.groupTitle}>{t("groupAdvanced")}</h3>
+      <div className={s.list}>
+        {/* Public scan keyword — never prefilled from the getById response
+            (security invariant), only from the matching organizerEvents
+            entry; see the effect above. */}
+        <Row label={t("eventScanKeywordLabel")} value={formData.scanKeyword || <span className={s.muted}>{t("notSet")}</span>} open={open}>
+          <input type="text" maxLength={80} value={formData.scanKeyword} onChange={set("scanKeyword")}
+            placeholder={t("scanKeywordPlaceholder")} aria-label={t("eventScanKeywordLabel")} />
+          <p className={s.hint}>{t("eventScanKeywordHint")}</p>
+        </Row>
+        {isEditing && (
+          <SwitchRow label={t("debugModeLabel")} hint={t("debugModeHint")} checked={isDebug} onChange={handleDebugToggle} />
+        )}
+      </div>
+
+      {/* Fixed save bar — capacity + submit always in reach */}
+      <div className={s.saveBar}>
+        <div className={s.saveInner}>
+          <div className={`${s.saveMeter} ${overCapacity ? s.over : ""}`}>
+            <div className={s.meterHead}>
+              <span>{t("capacityShort")}</span>
+              <b>{assignedCupos}{capacity > 0 ? ` / ${capacity}` : ""}</b>
+            </div>
+            <Bar segs={segs} scale={scale} />
+          </div>
+          <button type="submit" disabled={overCapacity || saving} className={`btn ${s.saveBtn}`}>
+            <FontAwesomeIcon icon={isEditing ? faFloppyDisk : faWandMagicSparkles} />
+            <span>{saving ? `${t("loading")}…` : isEditing ? t("saveChanges") : t("createEvent")}</span>
+          </button>
+        </div>
+      </div>
+    </form>
   );
 };

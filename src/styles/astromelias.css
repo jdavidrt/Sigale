@@ -621,49 +621,6 @@
   color: var(--purple-2);
 }
 
-/* ── Capacity meter (extended event form, Guide §5.4) ── */
-/* Σ stage quotas vs aforo; turns red + blocks submit when over capacity. */
-.capmeter {
-  width: 100%;
-}
-.capmeter-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 6px;
-  font-size: 13px;
-  color: var(--cream-dim);
-}
-.capmeter-head .v {
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  color: var(--cream);
-}
-.capmeter-track {
-  height: 10px;
-  border-radius: var(--r-full);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--hair);
-  overflow: hidden;
-}
-.capmeter-fill {
-  height: 100%;
-  border-radius: var(--r-full);
-  background: linear-gradient(90deg, var(--purple), var(--purple-2));
-  transition: width 200ms ease;
-}
-.capmeter.over .capmeter-fill {
-  background: var(--red);
-}
-.capmeter.over .v {
-  color: var(--red);
-}
-.capmeter-note {
-  margin-top: 6px;
-  font-size: 12px;
-  color: var(--red);
-}
-
 /* Direction-theme color variables (--title-font, --accent, --cta-bg, …)
    moved to src/styles/skins/*.skin.css, scoped per `.skin-*` body class —
    see that directory for the Astromelias and ROCK EN VIVO definitions. The

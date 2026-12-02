@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sígale — Editar evento · 4 mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<style>
+/* Palette = src/styles/tokens.css (--am-*) */
+:root{
+  --black:#09060A;--black2:#120C14;--black3:#1B1320;
+  --cream:#F3E8D6;--cream-dim:rgba(243,232,214,.62);--cream-faint:rgba(243,232,214,.34);
+  --yellow:#E7AE3F;--lilac:#CBB7DA;--lilac-deep:#A98FC0;
+  --purple:#8B4A91;--purple2:#B468BC;--purple-deep:#46294C;
+  --orange:#D5582E;--green:#5FBE7B;--red:#DB5340;--blue:#79A6E8;
+  --frame:rgba(203,183,218,.42);--hair:rgba(243,232,214,.13);--hair2:rgba(243,232,214,.07);
+  --display:'DM Serif Display',Georgia,serif;--base:'Barlow Semi Condensed',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#030204;color:var(--cream);font-family:var(--base);font-size:16px}
+
+/* ── Mockup chrome (not part of the design) ── */
+.toolbar{position:sticky;top:0;z-index:100;background:#000;border-bottom:1px solid var(--hair);padding:10px 16px;display:grid;gap:8px}
+.tb-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.toolbar button{font:600 14px var(--base);min-height:38px;padding:0 14px;border-radius:8px;border:1px solid var(--hair);background:transparent;color:var(--cream-dim);cursor:pointer}
+.toolbar button.on{background:var(--cream);color:#000;border-color:var(--cream)}
+[data-mkbtn]:not([data-mkbtn=e]){display:none}
+.toolbar .sep{width:1px;height:24px;background:var(--hair);margin:0 6px}
+.toolbar p{margin:0;font-size:14px;color:var(--cream-dim);max-width:980px;line-height:1.4}
+.toolbar p b{color:var(--cream)}
+.area{display:flex;justify-content:center;padding:18px 10px}
+.vp{container-type:inline-size;background:radial-gradient(1200px 600px at 50% -10%,#1a0f1d,var(--black));overflow:auto;position:relative;border:1px solid var(--hair);color-scheme:dark}
+.vp.phone{width:390px;height:820px;border-radius:30px;border-width:8px;border-color:#222}
+.vp.desk{width:min(1320px,100%);height:calc(100vh - 140px);border-radius:12px}
+.mk{display:none;min-height:100%;position:relative}
+.mk.on{display:flex;flex-direction:column}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--green);color:#071;font-weight:700;padding:12px 18px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none;z-index:200}
+.toast.show{opacity:1}
+
+/* ── Shared design atoms (would become the real components) ── */
+.vp h1,.vp h2,.vp h3{margin:0;font-weight:400}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--lilac)}
+.f{display:flex;flex-direction:column;gap:6px;min-width:0}
+.lbl{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--lilac)}
+.lbl em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--cream-faint);font-weight:400}
+.hint{font-size:13px;color:var(--cream-dim);line-height:1.35}
+.vp input:not([type=checkbox]),.vp textarea{font:500 16px var(--base);width:100%;min-width:0;min-height:46px;padding:0 14px;border-radius:10px;background:var(--black3);border:1px solid var(--hair);color:var(--cream);transition:border-color .15s,box-shadow .15s}
+.vp textarea{padding:12px 14px;resize:vertical;line-height:1.4}
+.vp input:focus,.vp textarea:focus{outline:none;border-color:var(--purple2);box-shadow:0 0 0 3px rgba(180,104,188,.22)}
+.vp input::placeholder,.vp textarea::placeholder{color:var(--cream-faint)}
+.affix{display:flex;align-items:stretch;border:1px solid var(--hair);border-radius:10px;background:var(--black3);overflow:hidden;min-width:0}
+.affix>span{display:flex;align-items:center;padding:0 2px 0 14px;color:var(--cream-faint);font-size:15px;white-space:nowrap}
+.vp .affix input{border:0;background:transparent;padding-left:4px;box-shadow:none;min-width:0}
+.affix:focus-within{border-color:var(--purple2);box-shadow:0 0 0 3px rgba(180,104,188,.22)}
+.imgf{display:flex;gap:10px;align-items:center}
+.imgf img{flex:0 0 46px;width:46px;height:46px;border-radius:10px;object-fit:cover;background:var(--black3);border:1px solid var(--hair)}
+
+/* The switch — fixes the "checkbox shows no change" bug: a drawn on/off state */
+.swrow{display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 0;cursor:pointer;user-select:none}
+.swrow .t{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.swrow .t b{font-weight:600;font-size:16px}
+.swrow .t small{font-size:13px;color:var(--cream-dim);line-height:1.3}
+.sw{-webkit-appearance:none;appearance:none;flex:0 0 50px;width:50px;height:30px;margin:0;border-radius:99px;background:rgba(255,255,255,.08);border:1px solid var(--frame);position:relative;cursor:pointer;transition:background .2s,border-color .2s}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--cream-faint);transition:transform .2s,background .2s}
+.sw:checked{background:var(--green);border-color:var(--green)}
+.sw:checked::after{transform:translateX(20px);background:#fff}
+.sw:focus-visible{outline:2px solid var(--purple2);outline-offset:2px}
+
+.btn{min-height:48px;padding:0 22px;border-radius:12px;border:0;font:700 16px var(--base);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.btn.primary{background:var(--orange);color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.sm{min-height:44px;padding:0 16px;font-size:15px}
+.btn.ghost{background:transparent;border:1.5px dashed var(--frame);color:var(--lilac)}
+.btn.ghost:hover{border-color:var(--lilac);color:var(--cream)}
+.btn.wide{width:100%}
+.icon-btn{flex:none;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:transparent;border:1px solid var(--hair);color:var(--cream-dim);cursor:pointer}
+.icon-btn:hover{color:var(--cream);border-color:var(--frame)}
+.icon-btn.del:hover{color:var(--red);border-color:var(--red)}
+.icon-btn svg{width:18px;height:18px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:99px;font-size:13px;font-weight:600;background:rgba(255,255,255,.06);color:var(--cream-dim);white-space:nowrap}
+.pill::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.on{background:rgba(95,190,123,.14);color:var(--green)}
+.chip{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.06);color:var(--cream-dim);white-space:nowrap}
+.chip.act{background:rgba(95,190,123,.14);color:var(--green)}
+.promo-row{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;border:1px dashed var(--hair);color:var(--cream-dim);font-size:14px}
+.promo-row b{color:var(--cream);font-weight:600}
+.promo-row .sw-dot{width:10px;height:10px;border-radius:3px;background:repeating-linear-gradient(45deg,var(--lilac-deep) 0 3px,transparent 3px 6px);flex:none}
+
+/* Capacity meter, stacked by stage */
+.meter{display:grid;gap:8px}
+.meter .head{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--cream-dim)}
+.meter .head b{color:var(--cream);font-size:16px}
+.meter .head small{color:var(--cream-faint)}
+.bar{display:flex;gap:2px;height:10px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}
+.bar i{display:block;height:100%;min-width:0}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--cream-dim)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend span i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.meter.over .head b{color:var(--red)}
+.meter .note{font-size:13px;color:var(--red);margin:0}
+.meter.mini{gap:5px}
+.meter.mini .bar{height:6px}
+.meter.mini .head{font-size:13px}
+.meter.mini .head b{font-size:14px}
+
+/* Generic 2-col grid: every child spans 2, .half spans 1, .dh spans 1 on desktop only */
+.g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}
+.g>*{grid-column:span 2}
+.g>.half{grid-column:span 1}
+@container (min-width:720px){.g>.dh{grid-column:span 1}}
+
+.top{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;padding:10px 12px;background:rgba(9,6,10,.86);backdrop-filter:blur(12px);border-bottom:1px solid var(--hair)}
+.top .tt{flex:1;min-width:0}
+.top h1{font-family:var(--display);font-size:21px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .pills{display:flex;gap:6px;flex-wrap:wrap}
+.savebar{position:sticky;bottom:0;z-index:10;margin-top:auto;display:flex;align-items:center;gap:14px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:rgba(9,6,10,.92);backdrop-filter:blur(12px);border-top:1px solid var(--hair)}
+.savebar>[data-meter]{flex:1;min-width:0;max-width:420px}
+
+/* ══ A · Compacto ══ */
+.a .body{width:100%;max-width:820px;margin:0 auto;padding:0 12px 24px}
+.a .grp{padding:22px 0;border-bottom:1px solid var(--hair2)}
+.a .grp:last-child{border-bottom:0}
+.a .grp>h2{font:600 13px var(--base);letter-spacing:.1em;text-transform:uppercase;color:var(--lilac);margin:0 0 14px}
+.a .sw2{display:grid;gap:0}
+.a .sw2 .swrow+.swrow{border-top:1px solid var(--hair2)}
+.a .stages{display:grid;gap:10px;margin:16px 0 12px}
+.stage{border:1px solid var(--hair);border-radius:14px;padding:12px;display:grid;gap:12px;background:rgba(18,12,20,.8)}
+.stage .sh{display:flex;gap:8px;align-items:center}
+.stage .num{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--purple-deep);color:var(--lilac);font-weight:700;font-size:14px}
+.stage .sh input{font-weight:600}
+.stage .walk{border-top:1px solid var(--hair2);padding-top:2px}
+.stage .walk .swrow{min-height:48px;padding:4px 0}
+@container (min-width:720px){
+  .a .body{padding:0 32px 32px}
+  .a .sw2{grid-template-columns:1fr 1fr;gap:24px}
+  .a .sw2 .swrow+.swrow{border-top:0}
+  .stage{grid-template-columns:1fr 1fr 1.3fr;align-items:end}
+  .stage .sh{grid-column:1/-1}
+  .stage .walk{grid-column:1/-1}
+}
+
+/* ══ B · Pestañas ══ */
+.b .wrap{width:100%;max-width:1040px;margin:0 auto}
+.b .tabs{position:sticky;top:65px;z-index:9;display:flex;gap:6px;overflow-x:auto;padding:10px 12px;background:rgba(9,6,10,.9);backdrop-filter:blur(12px);border-bottom:1px solid var(--hair2);scrollbar-width:none}
+.b .tabs button{flex:none;min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--hair);background:transparent;color:var(--cream-dim);font:600 15px var(--base);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.b .tabs button em{font-style:normal;font-size:12px;color:var(--cream-faint)}
+.b .tabs button.on{background:var(--cream);color:var(--black);border-color:var(--cream)}
+.b .tabs button.on em{color:rgba(0,0,0,.55)}
+.b .panel{display:none;padding:18px 12px 28px;gap:16px}
+.b .panel.on{display:grid}
+.b .panel>h2{font-family:var(--display);font-size:26px}
+.b .panel>.lead{margin:-10px 0 0;color:var(--cream-dim);font-size:14px}
+.b .panel .stages{display:grid;gap:10px}
+.b .next{justify-self:end}
+.b .cardish{display:grid;gap:0}
+.b .cardish .swrow+.swrow{border-top:1px solid var(--hair2)}
+@container (min-width:760px){
+  .b .wrap{display:grid;grid-template-columns:230px 1fr;gap:28px;padding:28px}
+  .b .tabs{flex-direction:column;top:90px;align-self:start;background:transparent;border:0;padding:0;backdrop-filter:none}
+  .b .tabs button{justify-content:space-between;border-radius:10px;border:0;padding:0 14px}
+  .b .tabs button.on{background:rgba(139,74,145,.3);color:var(--cream)}
+  .b .tabs button.on em{color:var(--lilac)}
+  .b .panel{padding:28px;border:1px solid var(--hair);border-radius:18px;background:rgba(18,12,20,.7)}
+  .b .stage{grid-template-columns:1fr 1fr 1.3fr;align-items:end}
+  .b .stage .sh,.b .stage .walk{grid-column:1/-1}
+}
+
+/* ══ C · Formulario + vista previa ══ */
+.c .lay{width:100%;max-width:1200px;margin:0 auto;padding:12px;display:grid;gap:14px}
+.c .form{display:grid;gap:14px;min-width:0}
+.c .side{display:grid;gap:12px;order:-1;align-content:start}
+.c .card{background:rgba(18,12,20,.85);border:1px solid var(--hair);border-radius:16px;padding:16px}
+.c .card>h2{display:flex;align-items:center;gap:10px;font-family:var(--display);font-size:21px;margin-bottom:16px}
+.c .card>h2 .n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--purple-deep);color:var(--lilac);font:700 13px var(--base)}
+.c .prev{display:flex;gap:14px;align-items:center;padding:12px}
+.c .prev img{width:72px;height:90px;border-radius:10px;object-fit:cover;flex:none;background:var(--black3)}
+.c .prev h3{font-family:var(--display);font-size:20px;line-height:1.15;margin:4px 0}
+.c .prev p{margin:0;font-size:14px;color:var(--cream-dim)}
+.c .prev .pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.c .side .card .swrow+.swrow{border-top:1px solid var(--hair2)}
+.c .side .card.sws{padding:4px 16px}
+.c .save-desk{display:none}
+.tl{position:relative;display:grid;gap:14px;padding-left:30px}
+.tl::before{content:'';position:absolute;left:10px;top:14px;bottom:14px;width:2px;background:var(--hair)}
+.tl-item{position:relative;display:grid;gap:12px;padding:14px;border:1px solid var(--hair);border-radius:14px;background:var(--black2)}
+.tl-item .node{position:absolute;left:-27px;top:22px;width:16px;height:16px;border-radius:50%;border:2px solid var(--frame);background:var(--black)}
+.tl-item.act{border-color:rgba(95,190,123,.45)}
+.tl-item.act .node{background:var(--green);border-color:var(--green);box-shadow:0 0 0 4px rgba(95,190,123,.18)}
+.tl-item .sh{display:flex;gap:8px;align-items:center}
+.tl-item .sh input{font-weight:600}
+.c .mob-save{display:flex}
+@container (min-width:900px){
+  .c .lay{grid-template-columns:minmax(0,1fr) 340px;gap:28px;padding:28px}
+  .c .side{order:0;position:sticky;top:90px}
+  .c .prev{flex-direction:column;align-items:stretch;padding:14px}
+  .c .prev img{width:100%;height:auto;aspect-ratio:4/5}
+  .c .save-desk{display:flex}
+  .c .mob-save{display:none}
+  .c .card{padding:24px}
+  .tl-item .g>.p3{grid-column:span 1}
+  .tl-item .g{grid-template-columns:1fr 1fr 1.4fr}
+}
+
+/* ══ D · Lista de ajustes ══ */
+.d .body{width:100%;max-width:900px;margin:0 auto;padding:4px 12px 28px}
+.d .gt{display:flex;justify-content:space-between;align-items:baseline;font:600 13px var(--base);letter-spacing:.1em;text-transform:uppercase;color:var(--lilac);margin:24px 6px 8px}
+.d .gt small{letter-spacing:0;text-transform:none;font-size:13px;color:var(--cream-dim)}
+.d .list{background:rgba(18,12,20,.85);border:1px solid var(--hair);border-radius:14px;overflow:hidden}
+.d .list>*+*{border-top:1px solid var(--hair2)}
+.d .list .swrow{padding:8px 16px}
+.d details>summary{list-style:none;display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;cursor:pointer}
+.d details>summary::-webkit-details-marker{display:none}
+.d details>summary .k{flex:none;font-weight:500}
+.d details>summary .v{flex:1;min-width:0;text-align:right;color:var(--cream-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d details>summary::after{content:'›';font-size:22px;color:var(--cream-faint);transition:transform .15s}
+.d details[open]>summary::after{transform:rotate(90deg)}
+.d details[open]>summary{background:rgba(139,74,145,.12)}
+.d details .ed{padding:12px 16px 16px;display:grid;gap:8px}
+.d .meterbox{padding:14px 16px}
+.d .th{display:none}
+.d .tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:10px;padding:14px 16px;align-items:end}
+.d .tr .c-name{grid-column:1/3}
+.d .tr .c-at{grid-column:1/-1}
+.d .tr .c-qty{grid-column:span 2}
+.d .tr .c-walk{grid-column:1/-1}
+.d .tr .ml{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--lilac)}
+.d .tr .cell{display:grid;gap:6px;min-width:0}
+.d .tr .c-walk{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.d .tr .c-walk .ml{text-transform:none;letter-spacing:0;font-size:15px;color:var(--cream);font-weight:500}
+.d .addrow{padding:12px 16px}
+.d .addrow button{width:100%}
+.d .promo-row{border:0;border-radius:0}
+@container (min-width:720px){
+  .d .body{padding:8px 28px 32px}
+  .d .th,.d .tr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.7fr) 215px 64px 44px;gap:10px;align-items:center;padding:8px 14px}
+  .d .th{font:600 12px var(--base);letter-spacing:.08em;text-transform:uppercase;color:var(--lilac);padding-top:12px}
+  .d .tr .c-name,.d .tr .c-at,.d .tr .c-walk,.d .tr .c-qty{grid-column:auto}
+  .d .tr .del{order:1}
+  .d .tr .ml{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .d .tr .c-walk{justify-content:center}
+}
+
+/* ══ E · Mezcla: D (lista) + A (barra fija) + cabecera de C ══ */
+/* E stage cards: colour stripe = meter segment colour */
+.stlist{display:grid;gap:10px;padding:14px 12px}
+.stlist .hint{margin:0 2px}
+.st{position:relative;display:grid;gap:10px;padding:12px 12px 6px 18px;border-radius:12px;background:var(--black2);border:1px solid var(--hair);overflow:hidden}
+.st::before{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c)}
+.st-head{display:flex;align-items:center;gap:10px}
+.st-num{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--c);color:#140c1f;font-weight:700;font-size:15px}
+.vp .st-head input{flex:1;font-weight:600;font-size:17px}
+.st-walk{flex:none;display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:14px;color:var(--cream-dim)}
+.st-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.st-foot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-height:44px}
+.st-foot .chip{font-size:11px;padding:3px 6px}
+.st-foot .push{margin-left:auto}
+.st-foot .icon-btn{border-color:transparent}
+.chkrow{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:15px;color:var(--cream-dim);user-select:none}
+.chk{-webkit-appearance:none;appearance:none;flex:0 0 22px;width:22px;height:22px;margin:0;border-radius:6px;border:1.5px solid var(--frame);background:rgba(255,255,255,.04);cursor:pointer;transition:background .15s,border-color .15s}
+.chk:checked{border-color:var(--c);background:var(--c) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23140c1f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-6'/%3E%3C/svg%3E") center/14px no-repeat}
+.chk:checked+span{color:var(--cream)}
+.st-at{order:9;flex:1 1 100%;padding-bottom:8px}
+@container (min-width:720px){
+  .stlist{padding:16px}
+  .st{padding:14px 14px 6px 20px}
+  .st-body{grid-template-columns:220px 140px}
+  .st-at{order:0;flex:0 1 250px;padding:0}
+}
+/* Combo (promo) card: striped stripe = promo segment in the meter */
+.subt{display:flex;align-items:center;gap:10px;font:600 13px var(--base);letter-spacing:.1em;text-transform:uppercase;color:var(--lilac);margin:4px 2px 0}
+.subt::after{content:'';flex:1;height:1px;background:var(--hair)}
+.st.combo{--c:#A98FC0}
+.st.combo::before{background:repeating-linear-gradient(45deg,#A98FC0 0 4px,rgba(169,143,192,.25) 4px 8px)}
+.st.combo .st-num{width:auto;padding:0 8px;font-size:14px}
+.combo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.combo-sum{flex:1;font-size:14px;color:var(--cream-dim)}
+.combo-sum b{color:var(--cream);font-weight:600}
+@container (min-width:720px){ .combo-grid{grid-template-columns:repeat(4,minmax(0,1fr))} }
+/* keep the save bar aligned with the 900px column */
+.e .savebar{padding-inline:max(12px,calc((100% - 900px) / 2 + 12px))}
+.e .savebar>[data-meter]{max-width:none}
+.e .prev{display:flex;gap:14px;align-items:center;padding:14px;margin-top:14px;background:rgba(18,12,20,.85);border:1px solid var(--hair);border-radius:16px}
+.e .prev img{width:76px;height:95px;border-radius:10px;object-fit:cover;flex:none;background:var(--black3)}
+.e .prev>div{min-width:0}
+.e .prev h3{font-family:var(--display);font-size:21px;line-height:1.15;margin:4px 0}
+.e .prev p{margin:0;font-size:14px;color:var(--cream-dim)}
+.e .prev .pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+@container (min-width:720px){
+  .e .prev{padding:18px;gap:20px}
+  .e .prev img{width:112px;height:140px}
+  .e .prev h3{font-size:30px}
+  .e .prev p{font-size:15px}
+}
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <div class="tb-row">
+    <button data-mkbtn="a">A · Compacto</button>
+    <button data-mkbtn="b">B · Pestañas</button>
+    <button data-mkbtn="c">C · Formulario + vista previa</button>
+    <button data-mkbtn="d">D · Lista de ajustes</button>
+    <button data-mkbtn="e">Editar evento</button>
+    <span class="sep"></span>
+    <button data-vpbtn="phone">Celular</button>
+    <button data-vpbtn="desk">Escritorio</button>
+  </div>
+  <p id="desc"></p>
+</div>
+
+<div class="area"><div class="vp phone" id="vp">
+  <section class="mk a" id="mk-a" data-mk="a"></section>
+  <section class="mk b" id="mk-b" data-mk="b"></section>
+  <section class="mk c" id="mk-c" data-mk="c"></section>
+  <section class="mk d" id="mk-d" data-mk="d"></section>
+  <section class="mk d e" id="mk-e" data-mk="e"></section>
+</div></div>
+<div class="toast" id="toast">Guardado (simulado)</div>
+
+<script>
+// Sample data = production event id 5 (astromelias2) from the screenshot.
+const V = {
+  name:'Festival Astromelias 2', slug:'astromelias2',
+  desc:'Una noche de música en vivo bajo las estrellas.',
+  date:'2026-12-04', time:'20:00', venue:'Casa Astromelias', address:'Cra. 7 # 45-10, Bogotá',
+  cap:'200', artists:'Astromelias, Invitado sorpresa', wa:'573212619103',
+  flyer:'https://i.imgur.com/S8jLiW8.png',
+  qr:'https://res.cloudinary.com/dttaiuu5v/image/upload/v1782137116/QR_Llave_Bancolombia.png', kw:''
+};
+const PROMO = {name:'Promo 2×50k', qty:40};
+// E: the promo as an editable combo (DB: price per seat, totalQuantity in seats).
+let combo = {name:'Promo 2×50k', pack:2, packPrice:50000, packs:20, max:5};
+const seed = () => [
+  {name:'Etapa 1', price:30000, qty:20, at:'', walk:false},
+  {name:'Etapa 2', price:35000, qty:40, at:'2026-11-25T00:00', walk:false, sched:true},
+  {name:'Taquilla', price:40000, qty:90, at:'', walk:true},
+];
+const state = {a:seed(), b:seed(), c:seed(), d:seed(), e:seed()};
+const COLORS = ['#B468BC','#E7AE3F','#E87A4F','#79A6E8','#5FBE7B'];
+const PROMO_BG = 'repeating-linear-gradient(45deg,#A98FC0 0 3px,transparent 3px 6px)';
+
+const DESC = {
+  a:'<b>A · Compacto, una columna.</b> Mismo orden de hoy pero sin tarjetas dentro de tarjetas: en celular el formulario ocupa casi todo el ancho (12px de margen). En escritorio pasa a 2 columnas. Interruptores reales. Barra fija abajo con el aforo y "Guardar" siempre visibles. <i>Es el cambio más pequeño y el más fácil de llevar a "Crear evento".</i>',
+  b:'<b>B · Pestañas.</b> 5 secciones (Evento · Venta · Etapas · Pago · Avanzado), una a la vez. En celular las pestañas van arriba en horizontal; en escritorio, un menú lateral. Hay que desplazarse menos, pero se hacen más clics, y un error en otra pestaña queda escondido. "Guardar" siempre arriba.',
+  c:'<b>C · Formulario + vista previa.</b> En escritorio: el formulario a la izquierda y un panel fijo a la derecha con el flyer, el estado (publicado / ventas), el aforo por etapa y "Guardar", que se actualiza mientras escribes. Las etapas se ven como línea de tiempo (activa → próximas). En celular el resumen y los interruptores quedan arriba.',
+  e:'<b>Editar evento.</b> Cada etapa tiene su color (el mismo de la barra de cupos). Taquilla va al lado del nombre. La fecha de activación queda oculta hasta marcar <i>Programar activación</i>. Toca una fila de arriba para editarla.',
+  d:'<b>D · Lista de ajustes</b> (estilo Ajustes del celular). Cada fila muestra el valor actual; tocas la fila para editarla. En escritorio las etapas son una tabla editable. Es lo más rápido para cambiar un dato suelto, pero lo peor para crear un evento desde cero (Crear evento usa el mismo formulario).',
+};
+
+// ── icons ──
+const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+const BACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>';
+
+// ── field builders ──
+const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const fld = (label, input, hint, cls='') => `<label class="f ${cls}"><span class="lbl">${label}</span>${input}${hint ? `<span class="hint">${hint}</span>` : ''}</label>`;
+const inp = (k, type='text', extra='') => `<input type="${type}" data-f="${k}" value="${esc(V[k])}" ${extra}>`;
+const IN = {
+  name:    () => inp('name','text','maxlength="160" placeholder="Nombre del evento"'),
+  slug:    () => `<div class="affix"><span>sigale.onrender.com/</span>${inp('slug','text','placeholder="mi-evento"')}</div>`,
+  desc:    () => `<textarea rows="3" data-f="desc" maxlength="1000">${esc(V.desc)}</textarea>`,
+  date:    () => inp('date','date'),
+  time:    () => inp('time','time'),
+  venue:   () => inp('venue','text','placeholder="Nombre del lugar"'),
+  address: () => inp('address','text','placeholder="Dirección completa"'),
+  cap:     () => inp('cap','number','min="1" inputmode="numeric"'),
+  artists: () => inp('artists','text','placeholder="Artista 1, Artista 2"'),
+  wa:      () => `<div class="affix"><span>+</span>${inp('wa','tel','inputmode="tel"')}</div>`,
+  flyer:   () => `<div class="imgf"><img data-src="flyer" src="${V.flyer}" alt="" onerror="this.style.visibility='hidden'">${inp('flyer','url','placeholder="https://…"')}</div>`,
+  qr:      () => `<div class="imgf"><img data-src="qr" src="${V.qr}" alt="" onerror="this.style.visibility='hidden'">${inp('qr','url','placeholder="https://…"')}</div>`,
+  kw:      () => inp('kw','text','maxlength="80" placeholder="Mínimo 6 caracteres"'),
+};
+const F = {
+  name:    (c) => fld('Nombre del evento', IN.name(), '', c),
+  slug:    (c) => fld('Enlace del evento', IN.slug(), '', c),
+  desc:    (c) => fld('Descripción', IN.desc(), '', c),
+  date:    (c) => fld('Fecha', IN.date(), '', c),
+  time:    (c) => fld('Hora de entrada', IN.time(), '', c),
+  venue:   (c) => fld('Lugar', IN.venue(), '', c),
+  address: (c) => fld('Dirección', IN.address(), '', c),
+  cap:     (c) => fld('Aforo', IN.cap(), 'Total de personas. Las etapas y la promo no pueden superarlo.', c),
+  artists: (c) => fld('Artistas', IN.artists(), 'Separados por coma', c),
+  wa:      (c) => fld('WhatsApp de pagos', IN.wa(), '', c),
+  flyer:   (c) => fld('Flyer (URL de la imagen)', IN.flyer(), '', c),
+  qr:      (c) => fld('QR bancario (URL de la imagen)', IN.qr(), '', c),
+  kw:      (c) => fld('Palabra clave del escáner <em>(opcional)</em>', IN.kw(), 'Permite escanear en la puerta sin cuenta de organizador.', c),
+};
+const SW = (bind, title, hint, on) => `<label class="swrow"><span class="t"><b>${title}</b><small>${hint}</small></span><input type="checkbox" class="sw" data-bind="${bind}" ${on ? 'checked' : ''}></label>`;
+const S = {
+  pub:   () => SW('pub', 'Publicado', 'Aparece en la lista pública de eventos', true),
+  sales: () => SW('sales', 'Ventas abiertas', 'Los compradores pueden reservar en línea', true),
+  debug: () => SW('debug', 'Modo debug', 'Muestra detalles técnicos para soporte', false),
+};
+const PILLS = `<span class="pill on" data-pill="pub">Publicado</span><span class="pill on" data-pill="sales">Ventas abiertas</span>`;
+const PROMO_ROW = `<div class="promo-row"><span class="sw-dot"></span><span><b>${PROMO.name}</b> · ${PROMO.qty} cupos · $25.000 c/u</span><span style="margin-left:auto;font-size:12px">Se edita aparte</span></div>`;
+
+// ── stage templates ──
+const sIn = (mk,i,k,type,val,extra='') => `<input type="${type}" data-i="${i}" data-k="${k}" value="${esc(val)}" ${extra}>`;
+const sPrice = (mk,i,s) => `<div class="affix"><span>$</span>${sIn(mk,i,'price','number',s.price,'min="0" inputmode="numeric" aria-label="Precio"')}</div>`;
+const sQty = (mk,i,s) => sIn(mk,i,'qty','number',s.qty,'min="0" inputmode="numeric" aria-label="Cupo"');
+const sAt = (mk,i,s) => sIn(mk,i,'at','datetime-local',s.at,'aria-label="Se activa el"');
+const sWalk = (mk,i,s,cls='') => `<input type="checkbox" class="sw ${cls}" data-i="${i}" data-k="walk" ${s.walk ? 'checked' : ''} aria-label="Vender en taquilla">`;
+const chip = (i) => i === 0 ? '<span class="chip act">Activa</span>' : '<span class="chip">Próxima</span>';
+const del = (mk,i) => `<button type="button" class="icon-btn del" data-del="${mk}:${i}" aria-label="Eliminar etapa">${TRASH}</button>`;
+
+const tplCard = (mk) => (s,i) => `
+  <div class="stage">
+    <div class="sh"><span class="num">${i+1}</span>${sIn(mk,i,'name','text',s.name,'placeholder="Nombre de la etapa" aria-label="Nombre de la etapa"')}${chip(i)}${del(mk,i)}</div>
+    ${fld('Precio', sPrice(mk,i,s))}
+    ${fld('Cupo', sQty(mk,i,s))}
+    ${fld('Se activa el <em>(opcional)</em>', sAt(mk,i,s))}
+    <div class="walk"><label class="swrow"><span class="t"><b>Vender en taquilla</b><small>Aparece en "Vender boletas" aunque no sea la etapa activa</small></span>${sWalk(mk,i,s)}</label></div>
+  </div>`;
+
+const tplTimeline = (mk) => (s,i) => `
+  <div class="tl-item ${i === 0 ? 'act' : ''}"><span class="node"></span>
+    <div class="sh">${sIn(mk,i,'name','text',s.name,'placeholder="Nombre de la etapa" aria-label="Nombre de la etapa"')}${chip(i)}${del(mk,i)}</div>
+    <div class="g">
+      ${fld('Precio', sPrice(mk,i,s), '', 'half p3')}
+      ${fld('Cupo', sQty(mk,i,s), '', 'half p3')}
+      ${fld('Se activa el <em>(opcional)</em>', sAt(mk,i,s), '', 'p3')}
+      <label class="swrow"><span class="t"><b>Vender en taquilla</b><small>Disponible en "Vender boletas" aunque no esté activa</small></span>${sWalk(mk,i,s)}</label>
+    </div>
+  </div>`;
+
+const tplRow = (mk) => (s,i) => `
+  <div class="tr">
+    <label class="cell c-name"><span class="ml">Etapa ${i+1}</span>${sIn(mk,i,'name','text',s.name,'placeholder="Nombre"')}</label>
+    ${del(mk,i)}
+    <label class="cell"><span class="ml">Precio</span>${sPrice(mk,i,s)}</label>
+    <label class="cell c-qty"><span class="ml">Cupo</span>${sQty(mk,i,s)}</label>
+    <label class="cell c-at"><span class="ml">Se activa el (opcional)</span>${sAt(mk,i,s)}</label>
+    <label class="c-walk">${sWalk(mk,i,s)}<span class="ml">Vender en taquilla</span></label>
+  </div>`;
+
+const tplStageE = (mk) => (s,i) => `
+  <div class="st" style="--c:${COLORS[i % COLORS.length]}">
+    <div class="st-head">
+      <span class="st-num">${i+1}</span>
+      ${sIn(mk,i,'name','text',s.name,'placeholder="Nombre de la etapa" aria-label="Nombre de la etapa"')}
+      <label class="st-walk" title="Aparece en Vender boletas aunque no sea la etapa activa"><span>Taquilla</span>${sWalk(mk,i,s)}</label>
+    </div>
+    <div class="st-body">
+      ${fld('Precio', sPrice(mk,i,s))}
+      ${fld('Cupo', sQty(mk,i,s))}
+    </div>
+    <div class="st-foot">
+      <label class="chkrow"><input type="checkbox" class="chk" data-i="${i}" data-k="sched" ${s.sched ? 'checked' : ''}><span>Programar activación</span></label>
+      ${s.sched ? `<div class="st-at">${sAt(mk,i,s)}</div>` : ''}
+      <span class="push"></span>
+      ${i === 0 ? '<span class="chip act">En venta</span>' : ''}
+      ${del(mk,i)}
+    </div>
+  </div>`;
+
+const cIn = (k, extra='') => `<input type="number" data-c="${k}" value="${esc(combo[k])}" min="1" inputmode="numeric" ${extra}>`;
+const comboSum = () => {
+  const per = combo.pack > 0 ? Math.round(combo.packPrice / combo.pack) : 0;
+  return `= <b>${(combo.packs || 0) * (combo.pack || 0)} cupos</b> del aforo · <b>${money(per)}</b> por persona`;
+};
+const comboHTML = () => combo ? `
+  <div class="st combo">
+    <div class="st-head">
+      <span class="st-num" data-cpack>${combo.pack}×</span>
+      <input type="text" data-c="name" value="${esc(combo.name)}" placeholder="Nombre del combo" aria-label="Nombre del combo">
+    </div>
+    <div class="combo-grid">
+      ${fld('Personas por combo', cIn('pack','max="20"'))}
+      ${fld('Precio del combo', `<div class="affix"><span>$</span>${cIn('packPrice','min="0"')}</div>`)}
+      ${fld('Combos disponibles', cIn('packs'))}
+      ${fld('Máx. por compra', cIn('max','max="20"'))}
+    </div>
+    <div class="st-foot">
+      <span class="combo-sum" data-csum>${comboSum()}</span>
+      <button type="button" class="icon-btn del" data-cdel aria-label="Eliminar combo">${TRASH}</button>
+    </div>
+  </div>` : `<button type="button" class="btn ghost wide" data-cadd>+ Agregar combo</button>`;
+function renderCombo() { $('[data-combo]').innerHTML = comboHTML(); refreshMeters('e'); }
+
+// D's table keeps the delete button last on desktop: reorder via CSS order.
+const STAGE_TPL = {a:tplCard('a'), b:tplCard('b'), c:tplTimeline('c'), d:tplRow('d'), e:tplStageE('e')};
+
+// ── mockup bodies ──
+const MK = {};
+MK.a = () => `
+  <header class="top">
+    <button class="icon-btn" aria-label="Volver">${BACK}</button>
+    <div class="tt"><div class="eyebrow">Editar evento</div><h1 data-out="name">${esc(V.name)}</h1></div>
+  </header>
+  <div class="body">
+    <section class="grp"><h2>Estado</h2><div class="sw2">${S.pub()}${S.sales()}</div></section>
+    <section class="grp"><h2>Evento</h2><div class="g">${F.name()}${F.slug()}${F.date('half')}${F.time('half')}${F.desc()}${F.artists()}</div></section>
+    <section class="grp"><h2>Lugar y aforo</h2><div class="g">${F.venue('dh')}${F.address('dh')}${F.cap('dh')}</div></section>
+    <section class="grp"><h2>Contacto y pago</h2><div class="g">${F.wa('dh')}<span class="dh"></span>${F.flyer('dh')}${F.qr('dh')}</div></section>
+    <section class="grp"><h2>Etapas de boletas</h2>
+      <div data-meter="a" data-legend="1"></div>
+      <div class="stages" data-stages="a"></div>
+      ${PROMO_ROW}
+      <div style="height:10px"></div>
+      <button type="button" class="btn ghost wide" data-add="a">+ Agregar etapa</button>
+    </section>
+    <section class="grp"><h2>Avanzado</h2><div class="g">${F.kw()}</div>${S.debug()}</section>
+  </div>
+  <footer class="savebar"><div data-meter="a" data-mini="1"></div><button type="button" class="btn primary" data-save>Guardar cambios</button></footer>`;
+
+MK.b = () => `
+  <header class="top">
+    <button class="icon-btn" aria-label="Volver">${BACK}</button>
+    <div class="tt"><div class="eyebrow">Editar evento</div><h1 data-out="name">${esc(V.name)}</h1></div>
+    <button type="button" class="btn primary sm" data-save>Guardar</button>
+  </header>
+  <div class="wrap">
+    <nav class="tabs">
+      <button class="on" data-tab="ev">Evento</button>
+      <button data-tab="venta">Venta <em data-pilltxt="sales">Abiertas</em></button>
+      <button data-tab="etapas">Etapas <em data-metertxt="b"></em></button>
+      <button data-tab="pago">Contacto y pago</button>
+      <button data-tab="adv">Avanzado</button>
+    </nav>
+    <div>
+      <div class="panel on" data-panel="ev"><h2>Datos del evento</h2><p class="lead">Lo que ve el comprador en la página del evento.</p>
+        <div class="g">${F.name()}${F.slug()}${F.date('half')}${F.time('half')}${F.venue('dh')}${F.address('dh')}${F.desc()}${F.artists()}</div>
+        <button type="button" class="btn ghost next" data-tab="venta">Siguiente: Venta →</button></div>
+      <div class="panel" data-panel="venta"><h2>Venta</h2><p class="lead">Quién puede ver el evento y comprar boletas.</p>
+        <div class="cardish">${S.pub()}${S.sales()}</div>
+        <div class="g">${F.cap('dh')}</div>
+        <button type="button" class="btn ghost next" data-tab="etapas">Siguiente: Etapas →</button></div>
+      <div class="panel" data-panel="etapas"><h2>Etapas de boletas</h2><p class="lead">La primera es la activa; las demás se activan en orden.</p>
+        <div data-meter="b" data-legend="1"></div>
+        <div class="stages" data-stages="b"></div>
+        ${PROMO_ROW}
+        <button type="button" class="btn ghost wide" data-add="b">+ Agregar etapa</button></div>
+      <div class="panel" data-panel="pago"><h2>Contacto y pago</h2><p class="lead">A dónde envían el comprobante y con qué QR pagan.</p>
+        <div class="g">${F.wa()}${F.flyer()}${F.qr()}</div></div>
+      <div class="panel" data-panel="adv"><h2>Avanzado</h2>
+        <div class="g">${F.kw()}</div><div class="cardish">${S.debug()}</div></div>
+    </div>
+  </div>`;
+
+MK.c = () => `
+  <header class="top">
+    <button class="icon-btn" aria-label="Volver">${BACK}</button>
+    <div class="tt"><div class="eyebrow">Organizador</div><h1>Editar evento</h1></div>
+  </header>
+  <div class="lay">
+    <div class="form">
+      <section class="card"><h2><span class="n">1</span>Datos del evento</h2>
+        <div class="g">${F.name()}${F.slug()}${F.date('half')}${F.time('half')}${F.desc()}${F.artists()}</div></section>
+      <section class="card"><h2><span class="n">2</span>Lugar y aforo</h2>
+        <div class="g">${F.venue('dh')}${F.address('dh')}${F.cap('dh')}</div></section>
+      <section class="card"><h2><span class="n">3</span>Etapas de boletas</h2>
+        <div class="tl" data-stages="c"></div>
+        <div style="height:12px"></div>${PROMO_ROW}<div style="height:12px"></div>
+        <button type="button" class="btn ghost wide" data-add="c">+ Agregar etapa</button></section>
+      <section class="card"><h2><span class="n">4</span>Contacto y pago</h2>
+        <div class="g">${F.wa()}${F.flyer('dh')}${F.qr('dh')}</div></section>
+      <section class="card"><h2><span class="n">5</span>Avanzado</h2>
+        <div class="g">${F.kw()}</div>${S.debug()}</section>
+    </div>
+    <aside class="side">
+      <div class="card prev">
+        <img data-src="flyer" src="${V.flyer}" alt="" onerror="this.style.visibility='hidden'">
+        <div><div class="eyebrow">Vista previa</div>
+          <h3 data-out="name">${esc(V.name)}</h3>
+          <p><span data-out="date"></span> · <span data-out="time"></span></p>
+          <p data-out="venue"></p>
+          <div class="pills">${PILLS}</div></div>
+      </div>
+      <div class="card sws">${S.pub()}${S.sales()}</div>
+      <div class="card"><div data-meter="c" data-legend="1"></div></div>
+      <button type="button" class="btn primary wide save-desk" data-save>Guardar cambios</button>
+    </aside>
+  </div>
+  <footer class="savebar mob-save"><div data-meter="c" data-mini="1"></div><button type="button" class="btn primary" data-save>Guardar</button></footer>`;
+
+const row = (k, label, input) => `<details><summary><span class="k">${label}</span><span class="v" data-out="${k}"></span></summary><div class="ed">${input}</div></details>`;
+MK.d = () => `
+  <header class="top">
+    <button class="icon-btn" aria-label="Volver">${BACK}</button>
+    <div class="tt"><div class="eyebrow">Editar evento</div><h1 data-out="name">${esc(V.name)}</h1></div>
+    <button type="button" class="btn primary sm" data-save>Guardar</button>
+  </header>
+  <div class="body">
+    <div class="gt">Estado</div>
+    <div class="list">${S.pub()}${S.sales()}</div>
+    <div class="gt">Evento</div>
+    <div class="list">
+      ${row('name','Nombre',IN.name())}${row('slug','Enlace',IN.slug())}${row('date','Fecha',IN.date())}${row('time','Hora',IN.time())}
+      ${row('desc','Descripción',IN.desc())}${row('artists','Artistas',IN.artists() + '<span class="hint">Separados por coma</span>')}
+    </div>
+    <div class="gt">Lugar y aforo</div>
+    <div class="list">${row('venue','Lugar',IN.venue())}${row('address','Dirección',IN.address())}${row('cap','Aforo',IN.cap() + '<span class="hint">Las etapas y la promo no pueden superarlo.</span>')}</div>
+    <div class="gt">Etapas <small data-metertxt="d"></small></div>
+    <div class="list">
+      <div class="meterbox"><div data-meter="d" data-legend="1"></div></div>
+      <div class="th"><span>Etapa</span><span>Precio</span><span>Cupo</span><span>Se activa el</span><span>Taquilla</span><span></span></div>
+      <div data-stages="d" style="display:contents"></div>
+      ${PROMO_ROW}
+      <div class="addrow"><button type="button" class="btn ghost" data-add="d">+ Agregar etapa</button></div>
+    </div>
+    <div class="gt">Contacto y pago</div>
+    <div class="list">${row('wa','WhatsApp',IN.wa())}${row('flyer','Flyer',IN.flyer())}${row('qr','QR bancario',IN.qr())}</div>
+    <div class="gt">Avanzado</div>
+    <div class="list">${row('kw','Palabra clave escáner',IN.kw() + '<span class="hint">Permite escanear en la puerta sin cuenta de organizador.</span>')}${S.debug()}</div>
+  </div>`;
+
+MK.e = () => `
+  <header class="top">
+    <button class="icon-btn" aria-label="Volver">${BACK}</button>
+    <div class="tt"><div class="eyebrow">Organizador</div><h1>Editar evento</h1></div>
+  </header>
+  <div class="body">
+    <div class="prev">
+      <img data-src="flyer" src="${V.flyer}" alt="" onerror="this.style.visibility='hidden'">
+      <div><div class="eyebrow">Vista previa</div>
+        <h3 data-out="name">${esc(V.name)}</h3>
+        <p><span data-out="date"></span> · <span data-out="time"></span></p>
+        <p data-out="venue"></p>
+        <div class="pills">${PILLS}</div></div>
+    </div>
+    <div class="gt">Estado</div>
+    <div class="list">${S.pub()}${S.sales()}</div>
+    <div class="gt">Evento</div>
+    <div class="list">
+      ${row('name','Nombre',IN.name())}${row('slug','Enlace',IN.slug())}${row('date','Fecha',IN.date())}${row('time','Hora',IN.time())}
+      ${row('desc','Descripción',IN.desc())}${row('artists','Artistas',IN.artists() + '<span class="hint">Separados por coma</span>')}
+    </div>
+    <div class="gt">Lugar y aforo</div>
+    <div class="list">${row('venue','Lugar',IN.venue())}${row('address','Dirección',IN.address())}${row('cap','Aforo',IN.cap() + '<span class="hint">Las etapas y la promo no pueden superarlo.</span>')}</div>
+    <div class="gt">Etapas <small data-metertxt="e"></small></div>
+    <div class="list">
+      <div class="meterbox"><div data-meter="e" data-legend="1"></div></div>
+      <div class="stlist"><div data-stages="e" style="display:contents"></div>
+        <p class="hint">Se venden en orden: cuando una se agota, se activa la siguiente. <b>Taquilla</b> la deja disponible en la puerta aunque no esté activa.</p>
+        <button type="button" class="btn ghost wide" data-add="e">+ Agregar etapa</button>
+        <div class="subt">Combos</div>
+        <p class="hint">Se venden por paquete al mismo tiempo que la etapa activa. Sus cupos cuentan en el aforo.</p>
+        <div data-combo></div>
+      </div>
+    </div>
+    <div class="gt">Contacto y pago</div>
+    <div class="list">${row('wa','WhatsApp',IN.wa())}${row('flyer','Flyer',IN.flyer())}${row('qr','QR bancario',IN.qr())}</div>
+    <div class="gt">Avanzado</div>
+    <div class="list">${row('kw','Palabra clave escáner',IN.kw() + '<span class="hint">Permite escanear en la puerta sin cuenta de organizador.</span>')}${S.debug()}</div>
+  </div>
+  <footer class="savebar"><div data-meter="e" data-mini="1"></div><button type="button" class="btn primary" data-save>Guardar cambios</button></footer>`;
+
+// ── behaviour ──
+const $ = (sel, root=document) => root.querySelector(sel);
+const $$ = (sel, root=document) => [...root.querySelectorAll(sel)];
+const money = (n) => '$' + (Number(n) || 0).toLocaleString('es-CO');
+const MONTHS = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const FMT = {
+  date: (v) => { const [y,m,d] = v.split('-'); return y ? `${+d} ${MONTHS[m-1]} ${y}` : '—'; },
+  time: (v) => { if (!v) return '—'; let [h,mi] = v.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${String(mi).padStart(2,'0')} ${ap}`; },
+  cap: (v) => v ? `${v} personas` : '—',
+  wa: (v) => v ? '+' + v : '—',
+  flyer: (v) => v ? v.split('/').pop() : '—',
+  qr: (v) => v ? v.split('/').pop() : '—',
+  slug: (v) => '/' + v,
+  kw: (v) => v ? '••••••' : 'Sin configurar',
+};
+const fmt = (k, v) => (FMT[k] ? FMT[k](v) : (v || '—'));
+
+function meterHTML(mk, mini, legend) {
+  const root = $('#mk-' + mk);
+  const cap = Number($('[data-f="cap"]', root)?.value) || 0;
+  const segs = state[mk].map((s,i) => ({n: s.name || `Etapa ${i+1}`, q: Number(s.qty) || 0, bg: COLORS[i % COLORS.length]}));
+  const pr = mk === 'e' ? (combo && {name: combo.name || 'Combo', qty: (+combo.packs || 0) * (+combo.pack || 0)}) : PROMO;
+  if (pr) segs.push({n: pr.name, q: pr.qty, bg: PROMO_BG});
+  const used = segs.reduce((a,s) => a + s.q, 0);
+  const over = cap > 0 && used > cap;
+  const scale = Math.max(cap, used) || 1;
+  const bar = `<div class="bar">${segs.map((s) => `<i style="width:${s.q/scale*100}%;background:${s.bg}" title="${esc(s.n)}: ${s.q}"></i>`).join('')}</div>`;
+  if (mini) return `<div class="meter mini ${over ? 'over' : ''}"><div class="head"><span>Cupos</span><b>${used} / ${cap}</b></div>${bar}</div>`;
+  const left = cap - used;
+  return `<div class="meter ${over ? 'over' : ''}">
+    <div class="head"><span>Cupos asignados</span><span><b>${used} / ${cap}</b> <small>${over ? '' : `· quedan ${left}`}</small></span></div>
+    ${bar}
+    ${legend ? `<div class="legend">${segs.map((s) => `<span><i style="background:${s.bg}"></i>${esc(s.n)} ${s.q}</span>`).join('')}</div>` : ''}
+    ${over ? `<p class="note">Te pasaste por ${used - cap} cupos. Baja algún cupo o sube el aforo para poder guardar.</p>` : ''}
+  </div>`;
+}
+
+function refreshMeters(mk) {
+  const root = $('#mk-' + mk);
+  $$('[data-meter]', root).forEach((el) => { el.innerHTML = meterHTML(mk, !!el.dataset.mini, !!el.dataset.legend); });
+  const cap = Number($('[data-f="cap"]', root)?.value) || 0;
+  const prq = mk === 'e' ? (combo ? (+combo.packs || 0) * (+combo.pack || 0) : 0) : PROMO.qty;
+  const used = state[mk].reduce((a,s) => a + (Number(s.qty) || 0), prq);
+  $$('[data-metertxt]', root).forEach((el) => { el.textContent = `${used}/${cap}`; });
+  $$('[data-save]', root).forEach((b) => { b.disabled = cap > 0 && used > cap; b.style.opacity = b.disabled ? .45 : 1; });
+}
+
+function renderStages(mk) {
+  const host = $(`[data-stages="${mk}"]`);
+  host.innerHTML = state[mk].map(STAGE_TPL[mk]).join('');
+  refreshMeters(mk);
+}
+
+function syncOut(mk, k, v) {
+  const root = $('#mk-' + mk);
+  $$(`[data-out="${k}"]`, root).forEach((el) => { el.textContent = fmt(k, v); });
+  $$(`[data-src="${k}"]`, root).forEach((el) => { el.style.visibility = ''; el.src = v; });
+}
+
+function syncBind(mk, key, on) {
+  const root = $('#mk-' + mk);
+  $$(`[data-bind="${key}"]`, root).forEach((el) => { el.checked = on; });
+  const label = key === 'pub' ? (on ? 'Publicado' : 'Oculto') : (on ? 'Ventas abiertas' : 'Ventas cerradas');
+  $$(`[data-pill="${key}"]`, root).forEach((el) => { el.classList.toggle('on', on); el.textContent = label; });
+  $$(`[data-pilltxt="${key}"]`, root).forEach((el) => { el.textContent = on ? 'Abiertas' : 'Cerradas'; });
+}
+
+function onEdit(e) {
+  const t = e.target;
+  const mk = t.closest('.mk')?.dataset.mk;
+  if (!mk) return;
+  if (t.dataset.c) {
+    combo[t.dataset.c] = t.dataset.c === 'name' ? t.value : Number(t.value) || 0;
+    $('[data-csum]').innerHTML = comboSum();
+    $('[data-cpack]').textContent = `${combo.pack}×`;
+    refreshMeters(mk);
+    return;
+  }
+  if (t.dataset.k) {
+    const st = state[mk][+t.dataset.i];
+    st[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value;
+    if (t.dataset.k === 'sched') {
+      if (!t.checked) st.at = '';
+      renderStages(mk);
+      if (t.checked) $(`[data-stages="${mk}"] [data-i="${t.dataset.i}"][data-k="at"]`)?.focus();
+      return;
+    }
+    refreshMeters(mk);
+  } else if (t.dataset.f) {
+    syncOut(mk, t.dataset.f, t.value);
+    if (t.dataset.f === 'cap') refreshMeters(mk);
+  } else if (t.dataset.bind) {
+    syncBind(mk, t.dataset.bind, t.checked);
+  }
+}
+document.addEventListener('input', onEdit);
+document.addEventListener('change', onEdit);
+
+let toastT;
+function toast(msg, bad) {
+  const el = $('#toast'); el.textContent = msg; el.style.background = bad ? 'var(--red)' : 'var(--green)'; el.style.color = bad ? '#fff' : '#062';
+  el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+document.addEventListener('click', (e) => {
+  const mkb = e.target.closest('[data-mkbtn]'); if (mkb) return setMk(mkb.dataset.mkbtn);
+  const vpb = e.target.closest('[data-vpbtn]'); if (vpb) return setVp(vpb.dataset.vpbtn);
+  const mk = e.target.closest('.mk')?.dataset.mk;
+  if (!mk) return;
+  if (e.target.closest('[data-add]')) {
+    state[mk].push({name:'', price:0, qty:0, at:'', walk:false}); renderStages(mk);
+    const last = $$(`[data-stages="${mk}"] [data-k="name"]`).pop(); last?.focus();
+    return;
+  }
+  const d = e.target.closest('[data-del]');
+  if (d) {
+    if (state[mk].length <= 1) return toast('Debe quedar al menos una etapa', true);
+    state[mk].splice(+d.dataset.del.split(':')[1], 1); renderStages(mk); return;
+  }
+  if (e.target.closest('[data-cdel]')) { combo = null; renderCombo(); return; }
+  if (e.target.closest('[data-cadd]')) { combo = {name:'', pack:2, packPrice:0, packs:10, max:5}; renderCombo(); $('[data-c="name"]')?.focus(); return; }
+  const tab = e.target.closest('[data-tab]');
+  if (tab) {
+    const root = $('#mk-' + mk);
+    $$('.tabs [data-tab]', root).forEach((b) => b.classList.toggle('on', b.dataset.tab === tab.dataset.tab));
+    $$('[data-panel]', root).forEach((p) => p.classList.toggle('on', p.dataset.panel === tab.dataset.tab));
+    $('#vp').scrollTop = 0;
+    return;
+  }
+  if (e.target.closest('[data-save]')) toast('Guardado (simulado)');
+});
+
+function setMk(mk) {
+  $$('.mk').forEach((el) => el.classList.toggle('on', el.dataset.mk === mk));
+  $$('[data-mkbtn]').forEach((b) => b.classList.toggle('on', b.dataset.mkbtn === mk));
+  $('#desc').innerHTML = DESC[mk];
+  $('#vp').scrollTop = 0;
+  localStorage.setItem('mk', mk);
+}
+function setVp(v) {
+  $('#vp').className = 'vp ' + v;
+  $$('[data-vpbtn]').forEach((b) => b.classList.toggle('on', b.dataset.vpbtn === v));
+  localStorage.setItem('vpm', v);
+}
+
+for (const mk of ['a','b','c','d','e']) {
+  $('#mk-' + mk).innerHTML = MK[mk]();
+  renderStages(mk);
+  for (const k of Object.keys(V)) syncOut(mk, k, V[k]);
+}
+renderCombo();
+setMk('e');
+setVp(localStorage.getItem('vpm') || (innerWidth < 700 ? 'phone' : 'phone'));
+</script>
+</body>
+</html>
