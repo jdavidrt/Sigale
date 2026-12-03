@@ -26,6 +26,7 @@ const SellTicketsPage = lazy(() => import("./pages/SellTicketsPage").then((m) =>
 const TicketsPage = lazy(() => import("./pages/TicketsPage").then((m) => ({ default: m.TicketsPage })));
 const DashboardPage = lazy(() => import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage })));
 const GuestPassesPage = lazy(() => import("./pages/GuestPassesPage").then((m) => ({ default: m.GuestPassesPage })));
+const AddGuestPassPage = lazy(() => import("./pages/AddGuestPassPage").then((m) => ({ default: m.AddGuestPassPage })));
 const DoorListPage = lazy(() => import("./pages/DoorListPage").then((m) => ({ default: m.DoorListPage })));
 const EventsAdminPage = lazy(() => import("./pages/EventsAdminPage").then((m) => ({ default: m.EventsAdminPage })));
 const OrganizersAdminPage = lazy(() => import("./pages/OrganizersAdminPage").then((m) => ({ default: m.OrganizersAdminPage })));
@@ -105,6 +106,7 @@ function AppContent() {
                     <Route path="/edit" element={<EditEventPage />} />
                     <Route path="/sell-tickets" element={<SellTicketsPage />} />
                     <Route path="/guest-passes" element={<GuestPassesPage />} />
+                    <Route path="/guest-passes/new" element={<AddGuestPassPage />} />
                     <Route path="/lista-puerta" element={<DoorListPage />} />
                     <Route path="/tickets" element={<TicketsPage />} />
                     <Route path="/dashboard" element={<DashboardPage />} />

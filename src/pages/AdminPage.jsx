@@ -398,7 +398,7 @@ function Home({ event, onRefreshEvent }) {
               className="btn sm"
               type="button"
               style={{ background: 'var(--purple-2)', color: '#fff' }}
-              onClick={() => navigate('/guest-passes')}
+              onClick={() => navigate('/guest-passes/new')}
             >
               <Ic n="plus" s={18} /> {t('addArtistBtn')}
             </button>
