@@ -322,6 +322,11 @@ function Home({ event, onRefreshEvent }) {
   const confirmed = rows.filter((r) => r.status === 'confirmed');
   const totalSold = confirmed.reduce((acc, r) => acc + Number(r.quantity || 0), 0);
   const totalRevenue = confirmed.reduce((acc, r) => acc + Number(r.totalAmount || 0), 0);
+  // Confirmed seats per buyer-chosen artist, most first (same rows as totalSold).
+  const artistTotals = Object.entries(confirmed.reduce((acc, r) => {
+    if (r.preferredArtist) acc[r.preferredArtist] = (acc[r.preferredArtist] || 0) + Number(r.quantity || 0);
+    return acc;
+  }, {})).sort((a, b) => b[1] - a[1]);
 
   const dateStr = event.date ? parseLocalDate(event.date) : null;
   const dateFmt = dateStr
@@ -352,6 +357,17 @@ function Home({ event, onRefreshEvent }) {
                 <div className="serif" style={{ fontSize: 24, color: 'var(--yellow)' }}>{totalSold}</div>
               </div>
               <div className="tile" style={{ padding: '10px 12px', background: 'rgba(255,255,255,0.04)' }}>
+                <div className="label" style={{ color: 'var(--cream-dim)' }}>{t('topArtists')}</div>
+                {artistTotals.length === 0 ? (
+                  <div className="serif" style={{ fontSize: 24, color: 'var(--yellow)' }}>—</div>
+                ) : artistTotals.map(([name, n]) => (
+                  <div key={name} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, marginTop: 4 }}>
+                    <span style={{ color: 'var(--cream)', wordBreak: 'break-word' }}>{name}</span>
+                    <span style={{ color: 'var(--yellow)', fontWeight: 700 }}>{n}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="tile" style={{ padding: '10px 12px', background: 'rgba(255,255,255,0.04)', gridColumn: '1 / -1' }}>
                 <div className="label" style={{ color: 'var(--cream-dim)' }}>{t('collected')}</div>
                 <div className="serif" style={{ fontSize: 24, color: 'var(--yellow)' }}>{formatCurrency(totalRevenue)}</div>
               </div>
