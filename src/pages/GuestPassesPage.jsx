@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faUsers, faPlus, faTriangleExclamation, faSearch } from "@fortawesome/free-solid-svg-icons";
+import { faUsers, faPlus, faTriangleExclamation, faSearch, faPaste } from "@fortawesome/free-solid-svg-icons";
 import { useEvent } from "../context/EventContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useDialog } from "../context/DialogContext";
@@ -10,6 +10,7 @@ import { GuestPassCard } from "../components/GuestPasses/GuestPassCard";
 import { TicketsViewToggle } from "../components/Tickets/TicketsViewToggle";
 import { EmptyStateCard } from "../components/ui/EmptyStateCard";
 import { useLocalStorageValue } from "../hooks/useLocalStorageValue";
+import { parseSingleNameAndId } from "../utils/ticketPasteParser";
 import s from "./GuestPassesPage.module.css";
 import btn from "../components/Common/Button.module.css";
 
@@ -32,6 +33,13 @@ const GuestPassForm = ({ eventId, bandOptions, pass = null, onSaved, onCancel })
   const [type, setType] = useState(pass?.type ?? "artist");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  const handlePaste = async () => {
+    try {
+      const { name, id } = parseSingleNameAndId(await navigator.clipboard.readText());
+      if (name && id) { setHolderName(name); setHolderIdNumber(id); }
+    } catch { /* Clipboard access denied */ }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -66,6 +74,11 @@ const GuestPassForm = ({ eventId, bandOptions, pass = null, onSaved, onCancel })
   return (
     <form className="modal-light" onSubmit={handleSubmit}>
       <h2 className={s.formTitle}>{pass ? t("editGuestPassTitle") : t("addArtistBtn")}</h2>
+
+      <button type="button" onClick={handlePaste} className={`${btn.btn} ${btn.secondaryDashed} ${btn.md}`}>
+        <FontAwesomeIcon icon={faPaste} />
+        <span>{t("pasteNameAndId")}</span>
+      </button>
 
       <div className={s.formField}>
         <label className={s.formLabel} htmlFor="gp-band">{t("guestPassBand")}</label>
