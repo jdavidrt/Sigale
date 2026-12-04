@@ -45,6 +45,40 @@ function sortPaidRows(rows) {
     || a.id - b.id);
 }
 
+// Empty rows on each handwritten list — about one printed page.
+const BLANK_ROWS = 22;
+
+// A titled, empty roster on its own printed page, filled in by hand at the door.
+function BlankList({ title, withBand = false, t }) {
+  return (
+    <section className={`${s.section} ${s.pageBreak}`}>
+      <h2 className={s.listTitle}>{title}</h2>
+      <table className={`${s.table} ${s.blankTable}`}>
+        <thead>
+          <tr>
+            <th className={s.numCol}>#</th>
+            <th>{t("doorListName")}</th>
+            <th className={s.idCol}>{t("doorListId")}</th>
+            {withBand && <th className={s.bandCol}>{t("doorListBand")}</th>}
+            <th className={s.checkCol}>{t("doorListAttendance")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: BLANK_ROWS }, (_, i) => (
+            <tr key={i}>
+              <td className={s.numCol}>{i + 1}</td>
+              <td />
+              <td />
+              {withBand && <td />}
+              <td className={s.checkCell}><span className={s.box} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 /**
  * The printable document. Rendered twice — once as the on-screen preview
  * (inside #root) and once inside the body-level print portal — from the same
@@ -145,6 +179,10 @@ function DoorListSheets({ event, paid, guestGroups, guestCount, t, language }) {
           ))
         )}
       </section>
+
+      {/* ── Handwritten lists, filled in during the event ───────── */}
+      <BlankList title={t("doorListWalkInTitle")} t={t} />
+      <BlankList title={t("doorListExtraArtistsTitle")} withBand t={t} />
     </div>
   );
 }

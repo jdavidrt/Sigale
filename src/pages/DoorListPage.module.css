@@ -186,6 +186,15 @@
   width: 5em;
 }
 
+.bandCol {
+  width: 9em;
+}
+
+/* Handwritten rows need room for a pen. */
+.blankTable td {
+  height: 30px;
+}
+
 .checkCol {
   width: 7em;
   text-align: center !important;
