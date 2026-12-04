@@ -57,7 +57,6 @@ Tu acceso de cortesía está confirmado.
 ✦ Detalles
 ▸ Banda: ${pass.band}
 ▸ Tipo de acceso: ${typeLabel}
-▸ Documento: ${pass.holderIdNumber}
 ▸ Lugar: ${event.venue}
 ▸ Dirección: ${event.address}
 ▸ Fecha: ${formattedDate}
@@ -75,7 +74,6 @@ Your courtesy pass is confirmed.
 ✦ Details
 ▸ Band: ${pass.band}
 ▸ Pass type: ${typeLabel}
-▸ ID number: ${pass.holderIdNumber}
 ▸ Venue: ${event.venue}
 ▸ Address: ${event.address}
 ▸ Date: ${formattedDate}
