@@ -373,17 +373,24 @@ function Home({ event, onRefreshEvent }) {
                 {artistTotals.length === 0 ? (
                   <div className="serif" style={{ fontSize: 24, color: 'var(--yellow)' }}>—</div>
                 ) : (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr repeat(3, auto)', columnGap: 14, rowGap: 4, fontSize: 13, marginTop: 4 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr repeat(4, auto)', columnGap: 14, rowGap: 4, fontSize: 13, marginTop: 4 }}>
                     <span />
-                    {['guestPassTypeArtist', 'guestPassTypeCrew', 'artistGuests'].map((k) => (
+                    {['guestPassTypeArtist', 'guestPassTypeCrew', 'artistGuests', 'total'].map((k) => (
                       <span key={k} style={{ color: 'var(--cream-dim)', fontSize: 11, textAlign: 'right' }}>{t(k)}</span>
                     ))}
-                    {artistTotals.map((a) => [
-                      <span key={a.name} style={{ color: 'var(--cream)', wordBreak: 'break-word' }}>{a.name}</span>,
-                      ...[a.artist, a.crew, a.guests].map((n, i) => (
-                        <span key={`${a.name}-${i}`} style={{ color: i === 2 ? 'var(--yellow)' : 'var(--cream)', fontWeight: 700, textAlign: 'right' }}>{n}</span>
-                      )),
-                    ])}
+                    {[
+                      ...artistTotals,
+                      artistTotals.reduce((s, a) => ({ ...s, artist: s.artist + a.artist, crew: s.crew + a.crew, guests: s.guests + a.guests }),
+                        { name: t('total'), isTotal: true, artist: 0, crew: 0, guests: 0 }),
+                    ].map((a) => {
+                      const cell = { fontWeight: 700, textAlign: 'right', ...(a.isTotal && { borderTop: '1px solid var(--frame)', paddingTop: 4 }) };
+                      return [
+                        <span key={a.name} style={{ ...cell, textAlign: 'left', fontWeight: a.isTotal ? 700 : 400, color: 'var(--cream)', wordBreak: 'break-word' }}>{a.name}</span>,
+                        ...[a.artist, a.crew, a.guests, a.artist + a.crew + a.guests].map((n, i) => (
+                          <span key={`${a.name}-${i}`} style={{ ...cell, color: i === 3 ? 'var(--yellow)' : 'var(--cream)' }}>{n}</span>
+                        )),
+                      ];
+                    })}
                   </div>
                 )}
               </div>
