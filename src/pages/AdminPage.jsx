@@ -21,6 +21,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useDialog } from '../context/DialogContext';
 import { fromServerTicket } from '../context/TicketContext';
 import { admin, isLoggedIn, logout, isSuperAdmin } from '../api/admin';
+import { guestPasses } from '../api/guestPasses';
 import { EmptyStateCard } from '../components/ui/EmptyStateCard';
 import { statusMeta } from '../api/purchases';
 import { formatCurrency, formatDateTime, formatTo12Hour, parseLocalDate } from '../utils/timeFormat';
@@ -181,6 +182,7 @@ function Home({ event, onRefreshEvent }) {
   const activeStage = event?.activeStage || (event?.stages || []).find((s) => s.status === 'active');
 
   const [rows, setRows] = useState([]);
+  const [passes, setPasses] = useState([]); // guest passes, for the per-artist tile
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   // `working` drives the full-screen loading overlay while a confirm/reject is
@@ -197,11 +199,13 @@ function Home({ event, onRefreshEvent }) {
   // validationHash, so the share drawer needs the per-seat rows to build QRs.
   const load = useCallback(async () => {
     if (!event?.id) return;
-    const [purchaseRows, ticketRows] = await Promise.all([
+    const [purchaseRows, ticketRows, passRows] = await Promise.all([
       admin.list({ eventId: event.id }),
       admin.listTickets('confirmed', event.id).catch(() => []),
+      guestPasses.list(event.id).catch(() => []),
     ]);
     setRows(purchaseRows);
+    setPasses(Array.isArray(passRows) ? passRows : []);
     const map = {};
     for (const r of (Array.isArray(ticketRows) ? ticketRows : [])) {
       (map[r.orderId] ||= []).push(fromServerTicket(r));
@@ -322,11 +326,15 @@ function Home({ event, onRefreshEvent }) {
   const confirmed = rows.filter((r) => r.status === 'confirmed');
   const totalSold = confirmed.reduce((acc, r) => acc + Number(r.quantity || 0), 0);
   const totalRevenue = confirmed.reduce((acc, r) => acc + Number(r.totalAmount || 0), 0);
-  // Confirmed seats per buyer-chosen artist, most first (same rows as totalSold).
-  const artistTotals = Object.entries(confirmed.reduce((acc, r) => {
-    if (r.preferredArtist) acc[r.preferredArtist] = (acc[r.preferredArtist] || 0) + Number(r.quantity || 0);
-    return acc;
-  }, {})).sort((a, b) => b[1] - a[1]);
+  // Per artist: artist + crew guest passes (by band) and confirmed seats from
+  // buyers who picked them ("invitados"). Keyed case-insensitively since band
+  // names were seeded uppercase; sorted by invitados, then total passes.
+  const byArtist = {};
+  const artistRow = (name) => (byArtist[name.trim().toLowerCase()] ||= { name: name.trim(), artist: 0, crew: 0, guests: 0 });
+  for (const r of confirmed) if (r.preferredArtist) artistRow(r.preferredArtist).guests += Number(r.quantity || 0);
+  for (const p of passes) if (p.band && (p.type === 'artist' || p.type === 'crew')) artistRow(p.band)[p.type] += 1;
+  const artistTotals = Object.values(byArtist)
+    .sort((a, b) => b.guests - a.guests || (b.artist + b.crew) - (a.artist + a.crew));
 
   const dateStr = event.date ? parseLocalDate(event.date) : null;
   const dateFmt = dateStr
@@ -357,19 +365,27 @@ function Home({ event, onRefreshEvent }) {
                 <div className="serif" style={{ fontSize: 24, color: 'var(--yellow)' }}>{totalSold}</div>
               </div>
               <div className="tile" style={{ padding: '10px 12px', background: 'rgba(255,255,255,0.04)' }}>
+                <div className="label" style={{ color: 'var(--cream-dim)' }}>{t('collected')}</div>
+                <div className="serif" style={{ fontSize: 24, color: 'var(--yellow)' }}>{formatCurrency(totalRevenue)}</div>
+              </div>
+              <div className="tile" style={{ padding: '10px 12px', background: 'rgba(255,255,255,0.04)', gridColumn: '1 / -1' }}>
                 <div className="label" style={{ color: 'var(--cream-dim)' }}>{t('topArtists')}</div>
                 {artistTotals.length === 0 ? (
                   <div className="serif" style={{ fontSize: 24, color: 'var(--yellow)' }}>—</div>
-                ) : artistTotals.map(([name, n]) => (
-                  <div key={name} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, marginTop: 4 }}>
-                    <span style={{ color: 'var(--cream)', wordBreak: 'break-word' }}>{name}</span>
-                    <span style={{ color: 'var(--yellow)', fontWeight: 700 }}>{n}</span>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr repeat(3, auto)', columnGap: 14, rowGap: 4, fontSize: 13, marginTop: 4 }}>
+                    <span />
+                    {['guestPassTypeArtist', 'guestPassTypeCrew', 'artistGuests'].map((k) => (
+                      <span key={k} style={{ color: 'var(--cream-dim)', fontSize: 11, textAlign: 'right' }}>{t(k)}</span>
+                    ))}
+                    {artistTotals.map((a) => [
+                      <span key={a.name} style={{ color: 'var(--cream)', wordBreak: 'break-word' }}>{a.name}</span>,
+                      ...[a.artist, a.crew, a.guests].map((n, i) => (
+                        <span key={`${a.name}-${i}`} style={{ color: i === 2 ? 'var(--yellow)' : 'var(--cream)', fontWeight: 700, textAlign: 'right' }}>{n}</span>
+                      )),
+                    ])}
                   </div>
-                ))}
-              </div>
-              <div className="tile" style={{ padding: '10px 12px', background: 'rgba(255,255,255,0.04)', gridColumn: '1 / -1' }}>
-                <div className="label" style={{ color: 'var(--cream-dim)' }}>{t('collected')}</div>
-                <div className="serif" style={{ fontSize: 24, color: 'var(--yellow)' }}>{formatCurrency(totalRevenue)}</div>
+                )}
               </div>
             </div>
             <Link
