@@ -326,15 +326,17 @@ function Home({ event, onRefreshEvent }) {
   const confirmed = rows.filter((r) => r.status === 'confirmed');
   const totalSold = confirmed.reduce((acc, r) => acc + Number(r.quantity || 0), 0);
   const totalRevenue = confirmed.reduce((acc, r) => acc + Number(r.totalAmount || 0), 0);
-  // Per artist: artist + crew guest passes (by band) and confirmed seats from
-  // buyers who picked them ("invitados"). Keyed case-insensitively since band
-  // names were seeded uppercase; sorted by invitados, then total passes.
+  // Per artist: guest passes by type (same counts as /guest-passes; total =
+  // artist + crew + courtesy) plus confirmed seats from buyers who picked
+  // them ("sold", listed under Vendidas, not in the table). Keyed
+  // case-insensitively since band names were seeded uppercase.
   const byArtist = {};
-  const artistRow = (name) => (byArtist[name.trim().toLowerCase()] ||= { name: name.trim(), artist: 0, crew: 0, guests: 0 });
-  for (const r of confirmed) if (r.preferredArtist) artistRow(r.preferredArtist).guests += Number(r.quantity || 0);
-  for (const p of passes) if (p.band && (p.type === 'artist' || p.type === 'crew')) artistRow(p.band)[p.type] += 1;
-  const artistTotals = Object.values(byArtist)
-    .sort((a, b) => b.guests - a.guests || (b.artist + b.crew) - (a.artist + a.crew));
+  const artistRow = (name) => (byArtist[name.trim().toLowerCase()] ||= { name: name.trim(), artist: 0, crew: 0, courtesy: 0, sold: 0 });
+  for (const r of confirmed) if (r.preferredArtist) artistRow(r.preferredArtist).sold += Number(r.quantity || 0);
+  for (const p of passes) if (p.band && p.type in { artist: 1, crew: 1, courtesy: 1 }) artistRow(p.band)[p.type] += 1;
+  const passTotal = (a) => a.artist + a.crew + a.courtesy;
+  const artistTotals = Object.values(byArtist).filter((a) => passTotal(a) > 0).sort((a, b) => passTotal(b) - passTotal(a));
+  const soldByArtist = Object.values(byArtist).filter((a) => a.sold > 0).sort((a, b) => b.sold - a.sold);
 
   const dateStr = event.date ? parseLocalDate(event.date) : null;
   const dateFmt = dateStr
@@ -363,6 +365,12 @@ function Home({ event, onRefreshEvent }) {
               <div className="tile" style={{ padding: '10px 12px', background: 'rgba(255,255,255,0.04)' }}>
                 <div className="label" style={{ color: 'var(--cream-dim)' }}>{t('ticketsSold')}</div>
                 <div className="serif" style={{ fontSize: 24, color: 'var(--yellow)' }}>{totalSold}</div>
+                {soldByArtist.map((a) => (
+                  <div key={a.name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, fontSize: 16, marginTop: 4 }}>
+                    <span style={{ color: 'var(--cream)', wordBreak: 'break-word' }}>{a.name}</span>
+                    <span className="serif" style={{ fontSize: 20, fontWeight: 700, color: 'var(--cream)' }}>{a.sold}</span>
+                  </div>
+                ))}
               </div>
               <div className="tile" style={{ padding: '10px 12px', background: 'rgba(255,255,255,0.04)' }}>
                 <div className="label" style={{ color: 'var(--cream-dim)' }}>{t('collected')}</div>
@@ -373,21 +381,22 @@ function Home({ event, onRefreshEvent }) {
                 {artistTotals.length === 0 ? (
                   <div className="serif" style={{ fontSize: 24, color: 'var(--yellow)' }}>—</div>
                 ) : (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr repeat(4, auto)', columnGap: 14, rowGap: 4, fontSize: 13, marginTop: 4 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr repeat(4, auto)', columnGap: 12, rowGap: 6, fontSize: 16, alignItems: 'baseline', marginTop: 6 }}>
                     <span />
                     {['guestPassTypeArtist', 'guestPassTypeCrew', 'artistGuests', 'total'].map((k) => (
-                      <span key={k} style={{ color: 'var(--cream-dim)', fontSize: 11, textAlign: 'right' }}>{t(k)}</span>
+                      <span key={k} style={{ color: 'var(--cream-dim)', fontSize: 13, textAlign: 'right' }}>{t(k)}</span>
                     ))}
                     {[
                       ...artistTotals,
-                      artistTotals.reduce((s, a) => ({ ...s, artist: s.artist + a.artist, crew: s.crew + a.crew, guests: s.guests + a.guests }),
-                        { name: t('total'), isTotal: true, artist: 0, crew: 0, guests: 0 }),
+                      artistTotals.reduce((s, a) => ({
+                        ...s, artist: s.artist + a.artist, crew: s.crew + a.crew, courtesy: s.courtesy + a.courtesy,
+                      }), { name: t('total'), isTotal: true, artist: 0, crew: 0, courtesy: 0 }),
                     ].map((a) => {
                       const cell = { fontWeight: 700, textAlign: 'right', ...(a.isTotal && { borderTop: '1px solid var(--frame)', paddingTop: 4 }) };
                       return [
                         <span key={a.name} style={{ ...cell, textAlign: 'left', fontWeight: a.isTotal ? 700 : 400, color: 'var(--cream)', wordBreak: 'break-word' }}>{a.name}</span>,
-                        ...[a.artist, a.crew, a.guests, a.artist + a.crew + a.guests].map((n, i) => (
-                          <span key={`${a.name}-${i}`} style={{ ...cell, color: i === 3 ? 'var(--yellow)' : 'var(--cream)' }}>{n}</span>
+                        ...[a.artist, a.crew, a.courtesy, passTotal(a)].map((n, i) => (
+                          <span key={`${a.name}-${i}`} className="serif" style={{ ...cell, fontSize: 20, color: i === 3 ? 'var(--yellow)' : 'var(--cream)' }}>{n}</span>
                         )),
                       ];
                     })}
