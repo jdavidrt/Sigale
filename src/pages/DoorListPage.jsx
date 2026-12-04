@@ -79,21 +79,21 @@ function DoorListSheets({ event, paid, guestGroups, guestCount, t, language }) {
           <table className={s.table}>
             <thead>
               <tr>
-                <th className={s.checkCol}>{" "}</th>
                 <th className={s.numCol}>#</th>
                 <th>{t("doorListName")}</th>
-                <th>{t("doorListId")}</th>
+                <th className={s.idCol}>{t("doorListId")}</th>
                 <th className={s.orderCol}>{t("doorListOrder")}</th>
+                <th className={s.checkCol}>{t("doorListAttendance")}</th>
               </tr>
             </thead>
             <tbody>
               {paid.map((r, i) => (
                 <tr key={r.id}>
-                  <td className={s.checkCell}><span className={s.box} /></td>
                   <td className={s.numCol}>{i + 1}</td>
                   <td>{r.holderName || "—"}</td>
                   <td>{r.holderIdNumber || "—"}</td>
-                  <td className={s.orderCol}>{r.orderId}</td>
+                  <td>{r.orderId}</td>
+                  <td className={s.checkCell}><span className={s.box} /></td>
                 </tr>
               ))}
             </tbody>
@@ -122,19 +122,19 @@ function DoorListSheets({ event, paid, guestGroups, guestCount, t, language }) {
                   <table className={s.table}>
                     <thead>
                       <tr>
-                        <th className={s.checkCol}>{" "}</th>
                         <th className={s.numCol}>#</th>
                         <th>{t("doorListName")}</th>
-                        <th>{t("doorListId")}</th>
+                        <th className={s.idCol}>{t("doorListId")}</th>
+                        <th className={s.checkCol}>{t("doorListAttendance")}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {rows.map((r, i) => (
                         <tr key={r.id}>
-                          <td className={s.checkCell}><span className={s.box} /></td>
                           <td className={s.numCol}>{i + 1}</td>
                           <td>{r.holderName || "—"}</td>
                           <td>{r.holderIdNumber || "—"}</td>
+                          <td className={s.checkCell}><span className={s.box} /></td>
                         </tr>
                       ))}
                     </tbody>

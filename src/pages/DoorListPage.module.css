@@ -117,13 +117,17 @@
   margin-bottom: 16px;
 }
 
+/* Band header: a full-width light-gray bar so the eye can jump between bands. */
 .bandHead {
-  font-size: 14px;
+  font-size: 18pt;
   font-weight: 700;
   color: #111;
-  border-bottom: 1px solid #999;
-  padding-bottom: 2px;
-  margin: 12px 0 4px;
+  background: #e4e4e4;
+  border-left: 8px solid #888;
+  padding: 4px 10px;
+  margin: 18px 0 6px;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 
 /* Per-type sub-group inside a band (artist / crew / courtesy). */
@@ -132,7 +136,7 @@
 }
 
 .typeHead {
-  font-size: 12px;
+  font-size: 11pt;
   font-weight: 700;
   color: #333;
   text-transform: uppercase;
@@ -141,29 +145,50 @@
 }
 
 /* ── Roster table ────────────────────────────────────────────────── */
+/* Fixed layout + fixed column widths: every table lines up on the same
+ * columns regardless of its content (Name takes the remaining width). */
 .table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
-  font-size: 13px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14pt;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  color: #111;
+  border: 1px solid #777;
+  padding: 1px 6px;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
 }
 
 .table th {
   text-align: left;
+  font-size: 11pt;
   font-weight: 700;
-  color: #111;
   border-bottom: 1.5px solid #111;
-  padding: 5px 6px;
 }
 
-.table td {
-  color: #111;
-  border-bottom: 1px solid #ccc;
-  padding: 6px;
-  vertical-align: middle;
+.numCol {
+  width: 3em;
+  text-align: right;
+}
+
+.idCol {
+  width: 9em;
+}
+
+.orderCol {
+  width: 5em;
 }
 
 .checkCol {
-  width: 30px;
+  width: 7em;
+  text-align: center !important;
 }
 
 .checkCell {
@@ -172,23 +197,10 @@
 
 .box {
   display: inline-block;
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
   border: 1.5px solid #111;
-  border-radius: 3px;
-}
-
-.numCol {
-  width: 34px;
-  color: #666;
-}
-
-.orderCol {
-  width: 70px;
-}
-
-.typeCol {
-  width: 96px;
 }
 
 /* ── Print isolation ─────────────────────────────────────────────── *
