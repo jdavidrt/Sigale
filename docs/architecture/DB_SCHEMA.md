@@ -186,6 +186,7 @@ server listens, tracked in `schema_migrations`. The DDL is idempotent
 | `014_promote_david_superadmin` | data only: the first account → `super_admin` |
 | `015_promo_ticket_type` | `ticket_stages.kind`, `packSize`, `maxPacksPerOrder`; `activeFlag` ignores promo rows; seeds "Promo 2×50k" for `astromelias2` |
 | `016_stage_walk_in` | `ticket_stages.walkInEnabled` |
+| `017_seed_astromelias2_guest_passes` | data only: 21 CASET / Platanosis guest passes for event 5 |
 
 All are applied in production (`015` on 2026-11-30) except `016` (pending deploy). `009` is unused. **A fresh, empty database does
 not bootstrap**: `001` creates the pre-merge tables and nothing renames them,
